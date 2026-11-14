@@ -1,0 +1,9 @@
+{
+  "id": "team-workflow",
+  "name": "Team Workflow",
+  "description": "多角色研发流水线编排：需求、UI/UX、iOS、Android、后台、测试各一个 Agent，自动流转并循环修复 bug",
+  "media": [],
+  "requirements": {
+    "paseo": ">=0.15.0"
+  }
+}

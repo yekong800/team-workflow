@@ -1,0 +1,1642 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Agents Team · UI 设计原型</title>
+<style>
+  :root {
+    /* Paseo dark (default teal tint) — 与 packages/app/src/styles/theme.ts 对齐 */
+    --surface0: #181B1A;
+    --surface1: #1E2120;
+    --surface2: #272A29;
+    --surface3: #434645;
+    --surface4: #595B5B;
+    --sidebar: #141716;
+    --fg: #FAFAFA;
+    --fg-muted: #A1A5A4;
+    --fg-dim: #717574;
+    --border: #252B2A;
+    --border-accent: #2F3534;
+    --accent: #20744A;
+    --accent-bright: #7CCBA0;
+    --success: #6CB17B;
+    --danger: #D8847B;
+    --warning: #C09664;
+    --merged: #A890D5;
+
+    --r-sm: 6px;
+    --r-md: 9px;
+    --r-lg: 12px;
+
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, "PingFang SC",
+      "Microsoft YaHei", system-ui, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--surface0);
+    color: var(--fg);
+    font-family: var(--font);
+    font-size: 13px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+  button, input, select, textarea { font-family: inherit; font-size: inherit; color: inherit; }
+  button { cursor: pointer; }
+  svg { display: block; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #2b2f2e; border-radius: 999px; border: 3px solid var(--surface0); }
+  ::-webkit-scrollbar-thumb:hover { background: var(--surface3); }
+
+  /* ---------- shell ---------- */
+  .shell { display: flex; height: 100vh; overflow: hidden; }
+
+  .rail {
+    width: 52px; flex: 0 0 52px;
+    background: var(--sidebar);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; align-items: center;
+    padding: 10px 0; gap: 6px;
+  }
+  .rail-logo {
+    width: 28px; height: 28px; border-radius: 8px;
+    background: linear-gradient(145deg, #2b8a5b, #18543a);
+    display: grid; place-items: center;
+    color: #d9f2e4; margin-bottom: 8px;
+    box-shadow: 0 0 0 1px #2f6b4d inset;
+  }
+  .rail-btn {
+    width: 34px; height: 34px; border-radius: 8px;
+    border: 0; background: transparent; color: var(--fg-dim);
+    display: grid; place-items: center;
+  }
+  .rail-btn:hover { background: var(--surface2); color: var(--fg-muted); }
+  .rail-btn.on { background: var(--surface2); color: var(--accent-bright); }
+  .rail-spacer { flex: 1; }
+
+  .sidebar {
+    width: 226px; flex: 0 0 226px;
+    background: var(--sidebar);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    min-height: 0;
+  }
+  .sb-head {
+    padding: 14px 14px 10px;
+    display: flex; align-items: center; gap: 9px;
+  }
+  .sb-title { font-size: 13px; font-weight: 600; letter-spacing: .1px; }
+  .sb-sub { font-size: 11px; color: var(--fg-dim); }
+  .sb-body { flex: 1; overflow-y: auto; padding: 4px 8px 12px; }
+  .sb-group { margin-top: 14px; }
+  .sb-label {
+    font-size: 10.5px; text-transform: uppercase; letter-spacing: .7px;
+    color: var(--fg-dim); padding: 0 8px 6px; font-weight: 600;
+  }
+  .nav {
+    display: flex; align-items: center; gap: 9px;
+    padding: 7px 9px; border-radius: 8px;
+    color: var(--fg-muted); border: 0; background: transparent;
+    width: 100%; text-align: left; font-size: 12.5px;
+  }
+  .nav:hover { background: var(--surface1); color: var(--fg); }
+  .nav.on { background: var(--surface2); color: var(--fg); box-shadow: inset 0 0 0 1px var(--border-accent); }
+  .nav.on svg { color: var(--accent-bright); }
+  .nav .count {
+    margin-left: auto; font-size: 10.5px; color: var(--fg-dim);
+    font-variant-numeric: tabular-nums;
+  }
+  .nav .livedot { margin-left: auto; width: 6px; height: 6px; border-radius: 50%; background: var(--warning); animation: pulse 1.8s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .25; } }
+
+  .sb-foot { border-top: 1px solid var(--border); padding: 11px 14px 13px; }
+  .foot-row { display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--fg-muted); }
+  .host-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 3px rgba(108,177,123,.12); }
+
+  /* ---------- main ---------- */
+  .main { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--surface0); }
+  .topbar {
+    height: 56px; flex: 0 0 56px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 12px;
+    padding: 0 18px;
+  }
+  .tb-titles { min-width: 0; }
+  .tb-title { font-size: 14px; font-weight: 600; letter-spacing: .1px; }
+  .tb-sub { font-size: 11.5px; color: var(--fg-dim); }
+  .tb-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+
+  .content { flex: 1; overflow-y: auto; padding: 18px; min-height: 0; }
+  .view { display: none; }
+  .view.on { display: block; }
+
+  /* ---------- atoms ---------- */
+  .btn {
+    height: 30px; padding: 0 11px; border-radius: 7px;
+    border: 1px solid var(--border-accent); background: var(--surface1);
+    color: var(--fg); font-size: 12.5px;
+    display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+    transition: background .12s, border-color .12s;
+  }
+  .btn:hover { background: var(--surface2); }
+  .btn.primary { background: var(--accent); border-color: transparent; color: #eaf6ef; font-weight: 500; }
+  .btn.primary:hover { background: #278a56; }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--fg-muted); }
+  .btn.ghost:hover { background: var(--surface2); color: var(--fg); }
+  .btn.icon { width: 30px; padding: 0; justify-content: center; }
+  .btn[disabled] { opacity: .45; pointer-events: none; }
+
+  .seg { display: inline-flex; background: var(--surface1); border: 1px solid var(--border); border-radius: 8px; padding: 2px; gap: 2px; }
+  .seg > button {
+    border: 0; background: transparent; color: var(--fg-muted);
+    padding: 5px 10px; border-radius: 6px; font-size: 12px;
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+  .seg > button:hover { color: var(--fg); }
+  .seg > button.on { background: var(--surface2); color: var(--fg); box-shadow: inset 0 0 0 1px var(--border-accent); }
+
+  .field {
+    height: 30px; padding: 0 10px; border-radius: 7px;
+    background: var(--surface1); border: 1px solid var(--border);
+    color: var(--fg); outline: none; width: 100%;
+  }
+  .field::placeholder { color: var(--fg-dim); }
+  .field:focus { border-color: #3b6b53; }
+  .searchwrap { position: relative; width: 190px; }
+  .searchwrap svg { position: absolute; left: 9px; top: 8px; color: var(--fg-dim); }
+  .searchwrap .field { padding-left: 29px; }
+
+  .badge {
+    font-size: 10.5px; padding: 2px 7px; border-radius: 999px;
+    background: var(--surface2); color: var(--fg-muted);
+    border: 1px solid var(--border-accent); white-space: nowrap;
+  }
+  .badge.accent { color: var(--accent-bright); border-color: #2c5a44; background: #1b2a23; }
+  .badge.warn { color: var(--warning); border-color: #4a3f2c; background: #262117; }
+  .badge.danger { color: var(--danger); border-color: #4a312e; background: #261a19; }
+  .mono { font-family: var(--mono); font-size: 11px; letter-spacing: -.2px; }
+
+  .dot { width: 6px; height: 6px; border-radius: 50%; flex: 0 0 6px; display: inline-block; vertical-align: middle; }
+  .dot.busy { background: var(--warning); box-shadow: 0 0 0 3px rgba(192,150,100,.14); animation: pulse 1.8s infinite; }
+  .dot.idle { background: var(--success); box-shadow: 0 0 0 3px rgba(108,177,123,.12); }
+  .dot.offline { background: var(--fg-dim); }
+
+  .avatar {
+    border-radius: 50%; display: grid; place-items: center;
+    font-weight: 600; flex: 0 0 auto; letter-spacing: 0;
+  }
+  .av-32 { width: 32px; height: 32px; font-size: 13px; }
+  .av-38 { width: 38px; height: 38px; font-size: 15px; }
+  .av-20 { width: 20px; height: 20px; font-size: 10px; }
+
+  .bar { height: 5px; background: var(--surface2); border-radius: 999px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; border-radius: 999px; background: var(--accent-bright); }
+  .bar > i.warn { background: var(--warning); }
+  .bar > i.danger { background: var(--danger); }
+
+  .card {
+    background: var(--surface1); border: 1px solid var(--border);
+    border-radius: var(--r-lg);
+  }
+  .section-title {
+    font-size: 11px; text-transform: uppercase; letter-spacing: .7px;
+    color: var(--fg-dim); font-weight: 600; margin: 0 0 10px;
+  }
+
+  /* ---------- team ---------- */
+  .filters { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+  .filters .spacer { flex: 1; }
+
+  .agent-grid {
+    display: grid; gap: 12px;
+    grid-template-columns: repeat(auto-fill, minmax(268px, 1fr));
+  }
+  /* 列表视图：单列，信息横向铺开，适合批量管理 */
+  .agent-grid.list { grid-template-columns: 1fr; gap: 8px; }
+  .agent-grid.list .agent-card { flex-direction: row; align-items: center; gap: 16px; padding: 11px 14px; }
+  .agent-grid.list .ac-top { flex: 1 1 240px; }
+  .agent-grid.list .ac-meta { flex: 0 0 auto; }
+  .agent-grid.list .ac-budget { flex: 1 1 180px; }
+  .agent-grid.list .ac-foot { border-top: 0; padding-top: 0; flex: 0 0 auto; }
+  .agent-grid.list .agent-card.new { min-height: 0; }
+  .agent-card {
+    background: var(--surface1); border: 1px solid var(--border);
+    border-radius: var(--r-lg); padding: 14px;
+    display: flex; flex-direction: column; gap: 11px;
+    cursor: pointer; text-align: left; width: 100%;
+    transition: border-color .14s, background .14s, transform .14s;
+  }
+  .agent-card:hover { border-color: #35403b; background: var(--surface2); }
+  .agent-card.sel { border-color: #35604a; box-shadow: 0 0 0 1px #35604a; }
+  .ac-top { display: flex; align-items: flex-start; gap: 10px; }
+  .ac-name { font-size: 13.5px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  .ac-en { font-size: 10.5px; color: var(--fg-dim); font-weight: 400; }
+  .ac-role { font-size: 11.5px; color: var(--fg-muted); margin-top: 1px; }
+  .ac-meta { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--fg-muted); flex-wrap: wrap; }
+  .ac-budget { display: flex; flex-direction: column; gap: 5px; }
+  .ac-budget .row { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--fg-dim); }
+  .ac-foot {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 11px; color: var(--fg-dim);
+    border-top: 1px solid var(--border); padding-top: 9px;
+  }
+  .agent-card.new {
+    border-style: dashed; border-color: var(--border-accent);
+    background: transparent; align-items: center; justify-content: center;
+    color: var(--fg-dim); gap: 7px; min-height: 168px; font-size: 12px;
+  }
+  .agent-card.new:hover { color: var(--fg-muted); border-color: #3d4a44; background: #1b1e1d; }
+
+  /* ---------- orchestrate ---------- */
+  .org-wrap {
+    display: grid; grid-template-columns: 178px 1fr 300px;
+    gap: 12px; height: calc(100vh - 56px - 36px);
+    min-height: 480px;
+  }
+  .org-col { display: flex; flex-direction: column; min-height: 0; }
+  .panel {
+    background: var(--surface1); border: 1px solid var(--border);
+    border-radius: var(--r-lg); display: flex; flex-direction: column; min-height: 0;
+  }
+  .panel-head {
+    padding: 10px 12px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 8px;
+    font-size: 11.5px; font-weight: 600; color: var(--fg-muted);
+  }
+  .panel-body { padding: 10px; overflow-y: auto; flex: 1; }
+
+  .palette-item {
+    display: flex; align-items: center; gap: 9px;
+    padding: 7px 8px; border-radius: 8px;
+    border: 1px solid transparent; cursor: grab; margin-bottom: 4px;
+    background: var(--surface2);
+  }
+  .palette-item:hover { border-color: var(--border-accent); }
+  .palette-item .nm { font-size: 12px; }
+  .palette-item .rl { font-size: 10px; color: var(--fg-dim); }
+
+  .canvas {
+    position: relative; flex: 1; min-height: 0; overflow: hidden;
+    border-radius: var(--r-lg); border: 1px solid var(--border);
+    background-color: #161918;
+    background-image: radial-gradient(circle, #262b2a 1px, transparent 1px);
+    background-size: 18px 18px;
+  }
+  .canvas-toolbar {
+    position: absolute; top: 10px; left: 10px; right: 10px; z-index: 5;
+    display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
+    pointer-events: none;
+  }
+  .canvas-toolbar > * { pointer-events: auto; }
+  .canvas-toolbar .glass {
+    background: rgba(24,27,26,.88); border: 1px solid var(--border-accent);
+    border-radius: 8px; padding: 2px; display: flex; gap: 2px;
+    backdrop-filter: blur(8px);
+  }
+  .world { position: absolute; inset: 0; transform-origin: 0 0; }
+  .edges { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+  .edge { fill: none; stroke: #3a4642; stroke-width: 1.4; }
+  .edge.hot { stroke: var(--accent-bright); stroke-width: 1.8; }
+
+  .node {
+    position: absolute; width: 180px; height: 68px;
+    background: var(--surface1); border: 1px solid var(--border-accent);
+    border-radius: 10px; padding: 9px 10px;
+    display: flex; align-items: center; gap: 9px;
+    cursor: grab; user-select: none;
+    transition: border-color .12s, box-shadow .12s;
+  }
+  .node:hover { border-color: #46524d; }
+  .node.sel { border-color: var(--accent-bright); box-shadow: 0 0 0 1px var(--accent-bright), 0 8px 24px rgba(0,0,0,.35); }
+  .node.dragging { cursor: grabbing; box-shadow: 0 12px 30px rgba(0,0,0,.5); }
+  .node .nm { font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 5px; }
+  .node .rl { font-size: 10px; color: var(--fg-dim); margin-top: 1px; }
+  .node .mdl { font-size: 9.5px; color: var(--fg-muted); font-family: var(--mono); margin-top: 2px; }
+  .node .badges { position: absolute; top: -7px; right: 8px; display: flex; gap: 4px; }
+
+  .canvas-status {
+    position: absolute; bottom: 10px; left: 10px; right: 10px;
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    font-size: 11px; color: var(--fg-dim);
+    background: rgba(22,25,24,.92); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 10px; backdrop-filter: blur(8px);
+  }
+  .canvas-status b { color: var(--fg-muted); font-weight: 600; }
+
+  .prop-row { margin-bottom: 13px; }
+  .prop-label { font-size: 10.5px; color: var(--fg-dim); margin-bottom: 5px; letter-spacing: .3px; }
+  .prop-val { font-size: 12.5px; }
+  .chiprow { display: flex; gap: 5px; flex-wrap: wrap; }
+  .chip {
+    font-size: 10.5px; padding: 3px 7px; border-radius: 6px;
+    background: var(--surface2); border: 1px solid var(--border-accent);
+    color: var(--fg-muted);
+  }
+
+  /* ---------- skills ---------- */
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+  .stat {
+    background: var(--surface1); border: 1px solid var(--border);
+    border-radius: var(--r-md); padding: 11px 13px;
+  }
+  .stat .k { font-size: 10.5px; color: var(--fg-dim); letter-spacing: .3px; }
+  .stat .v { font-size: 19px; font-weight: 600; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .stat .v small { font-size: 11px; color: var(--fg-dim); font-weight: 400; }
+
+  .skill-table { border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; }
+  .sk-row {
+    display: grid; grid-template-columns: minmax(200px, 2.1fr) 86px 1.4fr 104px 62px;
+    gap: 12px; align-items: center;
+    padding: 11px 14px; border-bottom: 1px solid var(--border);
+    background: var(--surface1); cursor: pointer;
+  }
+  .sk-row:last-child { border-bottom: 0; }
+  .sk-row:hover { background: var(--surface2); }
+  .sk-row.head {
+    background: #1a1d1c; cursor: default;
+    font-size: 10.5px; color: var(--fg-dim);
+    text-transform: uppercase; letter-spacing: .6px; font-weight: 600;
+    padding-top: 8px; padding-bottom: 8px;
+  }
+  .sk-row.head:hover { background: #1a1d1c; }
+  .sk-main { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .sk-ico {
+    width: 28px; height: 28px; border-radius: 8px; flex: 0 0 28px;
+    background: var(--surface2); border: 1px solid var(--border-accent);
+    display: grid; place-items: center; color: var(--fg-muted);
+  }
+  .sk-name { font-size: 12.5px; font-weight: 500; }
+  .sk-desc { font-size: 10.5px; color: var(--fg-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .stack { display: flex; }
+  .stack .avatar { margin-left: -5px; border: 1.5px solid var(--surface1); }
+  .stack .avatar:first-child { margin-left: 0; }
+
+  .switch {
+    width: 30px; height: 17px; border-radius: 999px; border: 0;
+    background: var(--surface3); position: relative; transition: background .15s;
+    flex: 0 0 30px;
+  }
+  .switch::after {
+    content: ""; position: absolute; top: 2px; left: 2px;
+    width: 13px; height: 13px; border-radius: 50%;
+    background: #cfd3d2; transition: transform .15s;
+  }
+  .switch.on { background: var(--accent); }
+  .switch.on::after { transform: translateX(13px); background: #eaf6ef; }
+
+  /* ---------- runs ---------- */
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
+  .run-grid { display: grid; grid-template-columns: 1fr 320px; gap: 12px; align-items: start; }
+
+  .run-card { padding: 15px 16px; }
+  .run-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+  .run-title { font-size: 14px; font-weight: 600; }
+  .run-meta { font-size: 11px; color: var(--fg-dim); margin-top: 2px; }
+  .run-budgets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 16px; }
+  .budget .k { font-size: 10.5px; color: var(--fg-dim); display: flex; justify-content: space-between; margin-bottom: 6px; }
+  .budget .k b { color: var(--fg-muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+  .dag { display: flex; align-items: stretch; gap: 0; padding: 4px 0 2px; }
+  .dag-col { display: flex; flex-direction: column; gap: 8px; justify-content: center; }
+  .dag-arrow { display: flex; align-items: center; color: #3d4a45; padding: 0 6px; }
+  .dag-node {
+    border-radius: 9px; border: 1px solid var(--border-accent);
+    background: var(--surface2); padding: 8px 10px; width: 152px;
+  }
+  .dag-node .t { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 500; }
+  .dag-node .s { font-size: 10px; color: var(--fg-dim); margin-top: 3px; }
+  .dag-node.done { border-color: #2f4a3a; }
+  .dag-node.running { border-color: var(--warning); box-shadow: 0 0 0 1px rgba(192,150,100,.3); }
+  .dag-node.waiting { opacity: .55; border-style: dashed; }
+
+  .timeline { display: flex; flex-direction: column; }
+  .tl-item { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid #1f2322; }
+  .tl-item:last-child { border-bottom: 0; }
+  .tl-time { font-family: var(--mono); font-size: 10px; color: var(--fg-dim); padding-top: 1px; width: 34px; flex: 0 0 34px; }
+  .tl-dot { width: 6px; height: 6px; border-radius: 50%; margin-top: 6px; flex: 0 0 6px; }
+  .tl-body { min-width: 0; }
+  .tl-who { font-size: 11px; font-weight: 600; }
+  .tl-txt { font-size: 11.5px; color: var(--fg-muted); }
+  .tl-item.warn .tl-txt { color: var(--warning); }
+
+  .hist-row {
+    display: flex; align-items: center; gap: 10px; padding: 9px 12px;
+    border-bottom: 1px solid var(--border); font-size: 11.5px;
+  }
+  .hist-row:last-child { border-bottom: 0; }
+  .hist-row:hover { background: var(--surface2); }
+
+  /* ---------- inspector ---------- */
+  .inspector {
+    width: 392px; flex: 0 0 392px;
+    background: var(--surface1); border-left: 1px solid var(--border);
+    display: none; flex-direction: column; min-height: 0;
+  }
+  .inspector.open { display: flex; }
+  .ins-head { padding: 14px 16px 0; }
+  .ins-top { display: flex; align-items: center; gap: 11px; }
+  .ins-tabs { display: flex; gap: 2px; margin-top: 14px; border-bottom: 1px solid var(--border); }
+  .ins-tab {
+    border: 0; background: transparent; color: var(--fg-muted);
+    padding: 8px 10px 9px; font-size: 12px; border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+  }
+  .ins-tab:hover { color: var(--fg); }
+  .ins-tab.on { color: var(--fg); border-bottom-color: var(--accent-bright); }
+  .ins-body { flex: 1; overflow-y: auto; padding: 15px 16px 24px; }
+  .ins-foot { border-top: 1px solid var(--border); padding: 11px 16px; display: flex; gap: 8px; }
+
+  .lab { font-size: 10.5px; color: var(--fg-dim); letter-spacing: .3px; margin-bottom: 5px; display: block; }
+  textarea.field { height: auto; padding: 9px 10px; resize: vertical; line-height: 1.6; font-family: var(--mono); font-size: 11px; }
+  .sel-field {
+    height: 32px; width: 100%; padding: 0 9px; border-radius: 7px;
+    background: var(--surface2); border: 1px solid var(--border-accent);
+    appearance: none; outline: none;
+  }
+  .skill-pick { display: flex; flex-direction: column; gap: 2px; }
+  .sp-row {
+    display: flex; align-items: center; gap: 9px;
+    padding: 7px 8px; border-radius: 7px;
+  }
+  .sp-row:hover { background: var(--surface2); }
+  .sp-row .nm { font-size: 12px; }
+  .sp-row .ds { font-size: 10px; color: var(--fg-dim); }
+
+  /* ---------- settings ---------- */
+  .set-section { margin-bottom: 22px; max-width: 720px; }
+  .set-card { background: var(--surface1); border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; }
+  .set-row {
+    display: flex; align-items: center; gap: 16px;
+    padding: 12px 14px; border-bottom: 1px solid var(--border);
+  }
+  .set-row:last-child { border-bottom: 0; }
+  .set-row .info { flex: 1; min-width: 0; }
+  .set-row .nm { font-size: 12.5px; }
+  .set-row .hint { font-size: 11px; color: var(--fg-dim); margin-top: 1px; }
+  .set-row .ctl { width: 132px; flex: 0 0 132px; }
+
+  .empty-hint { font-size: 11.5px; color: var(--fg-dim); padding: 10px 0; }
+
+  @media (max-width: 1240px) {
+    .org-wrap { grid-template-columns: 1fr; height: auto; }
+    .org-col.side { display: none; }
+    .canvas { height: 460px; }
+    .run-grid { grid-template-columns: 1fr; }
+    .inspector { position: fixed; right: 0; top: 0; bottom: 0; z-index: 40; box-shadow: -24px 0 48px rgba(0,0,0,.5); }
+  }
+  @media (max-width: 1000px) {
+    .sidebar, .rail { display: none; }
+    .stats, .kpis, .run-budgets { grid-template-columns: repeat(2, 1fr); }
+    .sk-row { grid-template-columns: 1fr 62px; }
+    .sk-row > :nth-child(2), .sk-row > :nth-child(3), .sk-row > :nth-child(4) { display: none; }
+    .inspector { width: 100%; flex-basis: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="i-network" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></symbol>
+  <symbol id="i-sparkles" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.6a2 2 0 0 1-1.2 1.2L3 11.7l5.9 1.9a2 2 0 0 1 1.2 1.2L12 20.4l1.9-5.6a2 2 0 0 1 1.2-1.2l5.9-1.9-5.9-1.9a2 2 0 0 1-1.2-1.2z"/><path d="M19 3v3M17.5 4.5h3"/></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3"/><path d="M1 14h6M9 8h6M17 16h6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="13" height="13"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M6 3.5 20 12 6 20.5z"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="7" height="7" rx="1.4"/><rect x="14" y="3" width="7" height="7" rx="1.4"/><rect x="3" y="14" width="7" height="7" rx="1.4"/><rect x="14" y="14" width="7" height="7" rx="1.4"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 9 5-9 5-9-5z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/></symbol>
+  <symbol id="i-zap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M13 2 3 14h8l-1 8 10-12h-8z"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4v12"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M18 9a9 9 0 0 1-9 9"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h4"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18z"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 15 3.5-4 3 2.5L20 7"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+  <symbol id="i-zoom-in" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M11 8v6M8 11h6M20 20l-3.5-3.5"/></symbol>
+  <symbol id="i-zoom-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M8 11h6M20 20l-3.5-3.5"/></symbol>
+  <symbol id="i-layout" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18M3 12h9"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 15H6L5 6"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 21h16"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v18H6.5A2.5 2.5 0 0 0 4 22z"/><path d="M4 17.5h16"/></symbol>
+</svg>
+
+<div class="shell">
+  <!-- Paseo app rail (chrome hint) -->
+  <div class="rail">
+    <div class="rail-logo"><svg width="15" height="15"><use href="#i-layers"/></svg></div>
+    <button class="rail-btn"><svg width="17" height="17"><use href="#i-grid"/></svg></button>
+    <button class="rail-btn"><svg width="17" height="17"><use href="#i-branch"/></svg></button>
+    <button class="rail-btn on"><svg width="17" height="17"><use href="#i-users"/></svg></button>
+    <button class="rail-btn"><svg width="17" height="17"><use href="#i-file"/></svg></button>
+    <div class="rail-spacer"></div>
+    <button class="rail-btn"><svg width="17" height="17"><use href="#i-sliders"/></svg></button>
+  </div>
+
+  <!-- plugin sidebar -->
+  <aside class="sidebar">
+    <div class="sb-head">
+      <div class="av-32 avatar" style="background:linear-gradient(145deg,#2b8a5b,#18543a);color:#d9f2e4">团</div>
+      <div>
+        <div class="sb-title">Agents Team</div>
+        <div class="sb-sub">paseo · local</div>
+      </div>
+    </div>
+    <div class="sb-body">
+      <div class="sb-group">
+        <div class="sb-label">成员</div>
+        <button class="nav on" data-view="team"><svg width="15" height="15"><use href="#i-users"/></svg>团队<span class="count" id="navAgents">7</span></button>
+        <button class="nav" data-view="org"><svg width="15" height="15"><use href="#i-network"/></svg>编排<span class="count" id="navNodes">6 节点</span></button>
+      </div>
+      <div class="sb-group">
+        <div class="sb-label">资源</div>
+        <button class="nav" data-view="skills"><svg width="15" height="15"><use href="#i-sparkles"/></svg>技能库<span class="count" id="navSkills">15</span></button>
+        <button class="nav disabled" style="opacity:.5;cursor:default"><svg width="15" height="15"><use href="#i-shield"/></svg>工具权限<span class="count">—</span></button>
+      </div>
+      <div class="sb-group">
+        <div class="sb-label">运行时</div>
+        <button class="nav" data-view="runs"><svg width="15" height="15"><use href="#i-activity"/></svg>运行监控<span class="livedot"></span></button>
+        <button class="nav" data-view="settings"><svg width="15" height="15"><use href="#i-sliders"/></svg>设置</button>
+      </div>
+    </div>
+    <div class="sb-foot">
+      <div class="foot-row" style="margin-bottom:8px">
+        <span class="host-dot"></span>daemon 在线
+      </div>
+      <div class="foot-row" style="justify-content:space-between;font-size:10.5px;color:var(--fg-dim);margin-bottom:5px">
+        <span>本月 token 预算</span><span class="mono" style="color:var(--fg-muted)">62%</span>
+      </div>
+      <div class="bar"><i style="width:62%"></i></div>
+    </div>
+  </aside>
+
+  <!-- main -->
+  <div class="main">
+    <div class="topbar">
+      <div class="tb-titles">
+        <div class="tb-title" id="tbTitle">团队</div>
+        <div class="tb-sub" id="tbSub">7 个 Agent · 3 个正在工作</div>
+      </div>
+      <div class="tb-actions" id="tbActions"></div>
+    </div>
+    <div class="content" id="content">
+      <section class="view on" id="view-team"></section>
+      <section class="view" id="view-org"></section>
+      <section class="view" id="view-skills"></section>
+      <section class="view" id="view-runs"></section>
+      <section class="view" id="view-settings"></section>
+    </div>
+  </div>
+
+  <!-- inspector -->
+  <aside class="inspector" id="inspector">
+    <div class="ins-head">
+      <div class="ins-top" id="insTop"></div>
+      <div class="ins-tabs" id="insTabs"></div>
+    </div>
+    <div class="ins-body" id="insBody"></div>
+    <div class="ins-foot">
+      <button class="btn primary" style="flex:1">保存更改</button>
+      <button class="btn">复制 Agent</button>
+      <button class="btn icon" title="更多"><svg width="15" height="15"><use href="#i-more"/></svg></button>
+    </div>
+  </aside>
+</div>
+
+<script>
+/* ------------------------------------------------------------------ *
+ * 数据（原型用的假数据，用于确认信息密度与层级）
+ * ------------------------------------------------------------------ */
+const AGENTS = [
+  {
+    id: "director", name: "导演", en: "Director", hue: 152, role: "编排 · 任务拆解与合并",
+    model: "Claude Opus 4.5", status: "busy", persona: "Jarvis",
+    skills: ["orchestrate", "web-research", "doc-writer", "memory-recall"],
+    toolCount: 6, tokens: { used: 12400, cap: 16000 },
+    task: "竞品分析报告 · Q4", active: "运行中 04:12", depth: "0 层 · 根节点",
+    reportsTo: null, delegates: ["researcher", "analyst", "writer"],
+    soul: "你是团队的导演。把用户目标拆解成可并行的子任务，分派给合适的专职 Agent，并在子任务完成后合并结果。\n\n原则：\n1. 拆解不超过 3 层，避免无谓的委派开销\n2. 能并行就不串行，只在存在依赖时排队\n3. 子任务失败先重试一次，仍失败则降级到备用 Agent"
+  },
+  {
+    id: "researcher", name: "侦察", en: "Researcher", hue: 200, role: "网络调研 · 信源核验",
+    model: "Claude Sonnet 4.5", status: "busy", persona: "技术专家",
+    skills: ["web-research", "memory-recall", "api-probe"],
+    toolCount: 4, tokens: { used: 5200, cap: 12000 },
+    task: "检索 14 个来源", active: "运行中 00:52", depth: "1 层 · 导演讲",
+    reportsTo: "director", delegates: [],
+    soul: "你负责外部信息获取。所有结论必须带可点击的来源，无法核验的内容标注为「待确认」，禁止编造数字。"
+  },
+  {
+    id: "analyst", name: "数据匠", en: "Analyst", hue: 265, role: "数据处理 · 指标建模",
+    model: "GPT-5.1", status: "busy", persona: "数据 Analyst",
+    skills: ["data-analysis", "chart-render", "python-run"],
+    toolCount: 5, tokens: { used: 8100, cap: 12000 },
+    task: "价格带与功能矩阵", active: "运行中 00:26", depth: "1 层 · 导演讲",
+    reportsTo: "director", delegates: ["coder"],
+    soul: "你只输出可从数据复算的结论。每个数字给出口径与样本量，缺失数据明确写「无数据」而不是估算。"
+  },
+  {
+    id: "writer", name: "笔杆", en: "Writer", hue: 30, role: "报告撰写 · 结构成文",
+    model: "Claude Sonnet 4.5", status: "idle", persona: "商务",
+    skills: ["doc-writer", "chart-render"],
+    toolCount: 3, tokens: { used: 2400, cap: 14000 },
+    task: "—", active: "空闲 12 分钟", depth: "1 层 · 导演讲",
+    reportsTo: "director", delegates: ["reviewer"],
+    soul: "你负责把结构化结论写成可读的报告。先给结论，再给证据；不堆砌形容词。"
+  },
+  {
+    id: "coder", name: "扳手", en: "Coder", hue: 100, role: "编码 · 脚本与验证",
+    model: "Claude Sonnet 4.5", status: "offline", persona: "技术专家",
+    skills: ["python-run", "test-runner", "git-ops"],
+    toolCount: 7, tokens: { used: 9800, cap: 20000 },
+    task: "—", active: "离线 3 小时", depth: "2 层 · 数据匠派",
+    reportsTo: "analyst", delegates: [],
+    soul: "你写能跑起来的代码。改动前先读现有实现，改完必须跑测试并贴出输出。"
+  },
+  {
+    id: "reviewer", name: "校对", en: "Reviewer", hue: 320, role: "审查 · 事实与合规",
+    model: "Gemini 3 Pro", status: "idle", persona: "管家",
+    skills: ["review", "memory-recall"],
+    toolCount: 2, tokens: { used: 1200, cap: 8000 },
+    task: "—", active: "空闲 8 分钟", depth: "2 层 · 笔杆派",
+    reportsTo: "writer", delegates: [],
+    soul: "你挑错，不夸奖。逐条列出与原文的冲突点、无法支撑的断言和缺失的引用。"
+  },
+  {
+    id: "ops", name: "编排助理", en: "Ops", hue: 175, role: "运维 · 自检与修复",
+    model: "Kimi K2", status: "busy", persona: "管家",
+    skills: ["self-heal", "git-ops", "memory-recall"],
+    toolCount: 6, tokens: { used: 3300, cap: 10000 },
+    task: "每日自检 04:00", active: "运行中 00:09", depth: "1 层 · 导演讲",
+    reportsTo: "director", delegates: [],
+    soul: "你负责每日自检：扫错误日志、诊断根因、自动修复可修的，其余整理成报告推给导演。"
+  }
+];
+
+const SKILLS = [
+  { id: "orchestrate", name: "编排调度", desc: "任务拆解 · 并行分派 · 结果合并", source: "内置", icon: "i-network", tools: ["agent_hub"], usedBy: ["director"], on: true, ver: "2.1.0" },
+  { id: "web-research", name: "网络调研", desc: "多源检索 · 正文抽取 · 引用标注", source: "内置", icon: "i-globe", tools: ["web_search", "fetch"], usedBy: ["researcher", "director"], on: true, ver: "1.4.0" },
+  { id: "data-analysis", name: "数据分析", desc: "表格聚合 · 指标计算 · 异常检测", source: "插件", icon: "i-chart", tools: ["run_sql", "read_table"], usedBy: ["analyst"], on: true, ver: "0.9.3" },
+  { id: "chart-render", name: "图表生成", desc: "柱线饼 · 主题跟随 · 导出 PNG", source: "插件", icon: "i-chart", tools: ["render_chart"], usedBy: ["analyst", "writer"], on: true, ver: "0.6.1" },
+  { id: "doc-writer", name: "报告撰写", desc: "结构化长文 · 结论先行 · 模板套用", source: "工作区", icon: "i-file", tools: ["write_file"], usedBy: ["writer", "director"], on: true, ver: "1.0.0" },
+  { id: "python-run", name: "Python 执行", desc: "沙箱内运行脚本 · 超时与内存限制", source: "内置", icon: "i-code", tools: ["run_python"], usedBy: ["analyst", "coder"], on: true, ver: "2.0.3" },
+  { id: "test-runner", name: "测试运行", desc: "跑测试套件 · 解析失败用例", source: "内置", icon: "i-shield", tools: ["run_tests"], usedBy: ["coder"], on: true, ver: "1.2.0" },
+  { id: "review", name: "审查校对", desc: "事实核对 · 引用校验 · 合规扫描", source: "自定义", icon: "i-check", tools: ["read_file", "diff"], usedBy: ["reviewer"], on: true, ver: "0.3.0" },
+  { id: "memory-recall", name: "记忆检索", desc: "三层记忆召回 · 关系图谱遍历", source: "内置", icon: "i-cpu", tools: ["memory_search"], usedBy: ["director", "researcher", "reviewer", "ops"], on: true, ver: "3.0.0" },
+  { id: "git-ops", name: "Git 操作", desc: "分支 · 提交 · 差异读取", source: "内置", icon: "i-branch", tools: ["git"], usedBy: ["coder", "ops"], on: true, ver: "1.1.2" },
+  { id: "self-heal", name: "自检修复", desc: "错误日志分析 · 根因诊断 · 自动修复", source: "内置", icon: "i-zap", tools: ["log_grep", "patch"], usedBy: ["ops"], on: true, ver: "0.8.0" },
+  { id: "api-probe", name: "接口探测", desc: "HTTP 探测 · 响应结构推断", source: "自定义", icon: "i-globe", tools: ["fetch", "jq"], usedBy: ["researcher"], on: false, ver: "0.1.0" },
+  { id: "pdf-extract", name: "PDF 抽取", desc: "版面解析 · 表格还原", source: "插件", icon: "i-file", tools: ["pdf_read"], usedBy: [], on: false, ver: "1.0.1" },
+  { id: "csv-clean", name: "表格清洗", desc: "去重 · 类型归一 · 缺失填补", source: "自定义", icon: "i-chart", tools: ["read_table"], usedBy: [], on: false, ver: "0.2.0" },
+  { id: "browser-use", name: "浏览器操作", desc: "登录态复用 · 表单填写 · 截图", source: "插件", icon: "i-globe", tools: ["browser"], usedBy: [], on: false, ver: "0.5.0", missing: "缺少 Playwright 依赖" }
+];
+
+const NODES = [
+  { id: "director", x: 320, y: 30 },
+  { id: "researcher", x: 40, y: 170 },
+  { id: "analyst", x: 320, y: 170 },
+  { id: "writer", x: 600, y: 170 },
+  { id: "coder", x: 320, y: 310 },
+  { id: "reviewer", x: 600, y: 310 }
+];
+
+/* 画布内容坐标系（节点按此布局，再整体缩放适配容器） */
+const CANVAS_W = 800;
+const CANVAS_H = 400;
+
+const EDGES = [
+  ["director", "researcher"], ["director", "analyst"], ["director", "writer"],
+  ["analyst", "coder"], ["writer", "reviewer"]
+];
+
+const EVENTS = [
+  { t: "00:00", who: "导演", txt: "接收目标：竞品分析报告 · Q4", tone: "info" },
+  { t: "00:04", who: "导演", txt: "拆解为 3 个子任务，并行派发", tone: "info" },
+  { t: "00:12", who: "侦察", txt: "检索 14 个来源，保留 9 个可信来源", tone: "ok" },
+  { t: "00:18", who: "数据匠", txt: "调用 data-analysis 计算价格带", tone: "ok" },
+  { t: "00:26", who: "数据匠", txt: "委派 coder 生成对比矩阵脚本", tone: "info" },
+  { t: "00:41", who: "笔杆", txt: "生成初稿 2,800 字，等待审查", tone: "ok" },
+  { t: "00:52", who: "系统", txt: "预算告警：token 已用 68%", tone: "warn" }
+];
+
+/* ------------------------------------------------------------------ *
+ * helpers
+ * ------------------------------------------------------------------ */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const agentById = (id) => AGENTS.find((a) => a.id === id);
+const avatarStyle = (hue) =>
+  `background:linear-gradient(145deg,hsl(${hue} 40% 32%),hsl(${hue} 42% 22%));color:hsl(${hue} 55% 76%)`;
+const av = (a, size = 32) =>
+  `<div class="avatar av-${size}" style="${avatarStyle(a.hue)}">${a.name.slice(0, 1)}</div>`;
+const statusLabel = { busy: "工作中", idle: "空闲", offline: "离线" };
+const statusDot = (s) => `<span class="dot ${s}"></span>`;
+const icon = (id, size = 14) =>
+  `<svg width="${size}" height="${size}"><use href="#${id}"/></svg>`;
+const srcBadge = (s) => {
+  const cls = s === "内置" ? "accent" : s === "插件" ? "" : s === "工作区" ? "" : "";
+  return `<span class="badge ${cls}">${s}</span>`;
+};
+
+const state = {
+  view: "team",
+  agentFilter: "all",
+  skillFilter: "all",
+  search: "",
+  layout: "card",
+  selectedAgent: null,
+  agentTab: "identity",
+  selectedNode: "director",
+  zoom: 1
+};
+
+const maxDepth = () => Math.max(...NODES.map((n) => depthOf(n.id)));
+
+/* ------------------------------------------------------------------ *
+ * 顶栏
+ * ------------------------------------------------------------------ */
+function viewMeta() {
+  const onCount = SKILLS.filter((s) => s.on).length;
+  const orphan = SKILLS.filter((s) => s.usedBy.length === 0).length;
+  const busy = AGENTS.filter((a) => a.status === "busy").length;
+  return {
+    team: { title: "团队", sub: `${AGENTS.length} 个 Agent · ${busy} 个正在工作` },
+    org: { title: "编排", sub: `内容团队模板 · ${NODES.length} 节点 · 深度 ${maxDepth()}/5` },
+    skills: { title: "技能库", sub: `${SKILLS.length} 个技能 · ${onCount} 已启用 · ${orphan} 个未被使用` },
+    runs: { title: "运行监控", sub: "2 个任务进行中 · 今日 14 次运行" },
+    settings: { title: "设置", sub: "运行时默认值 · 预算 · 安全边界" }
+  };
+}
+
+function renderTopbar() {
+  const meta = viewMeta()[state.view];
+  $("#tbTitle").textContent = meta.title;
+  $("#tbSub").textContent = meta.sub;
+  let actions = "";
+  if (state.view === "team") {
+    actions = `
+      <div class="searchwrap">${icon("i-search", 13)}<input class="field" id="teamSearch" placeholder="搜索 Agent" value="${state.search}"/></div>
+      <div class="seg" id="layoutSeg">
+        <button class="${state.layout === "card" ? "on" : ""}" data-layout="card">${icon("i-grid", 13)}卡片</button>
+        <button data-act="view-list">${icon("i-list", 13)}列表</button>
+      </div>
+      <button class="btn primary">${icon("i-plus", 14)}新建 Agent</button>`;
+  } else if (state.view === "org") {
+    actions = `
+      <button class="btn">模板：内容团队 ${icon("i-layers", 13)}</button>
+      <button class="btn">校验</button>
+      <button class="btn primary">${icon("i-play", 13)}部署团队</button>`;
+  } else if (state.view === "skills") {
+    actions = `
+      <div class="searchwrap">${icon("i-search", 13)}<input class="field" id="skillSearch" placeholder="搜索技能" value="${state.search}"/></div>
+      <button class="btn">${icon("i-download", 13)}导入</button>`;
+  } else if (state.view === "runs") {
+    actions = `
+      <div class="seg"><button class="on">今日</button><button>7 天</button><button>全部</button></div>
+      <button class="btn">${icon("i-download", 13)}导出 trace</button>`;
+  }
+  $("#tbActions").innerHTML = actions;
+
+  const ts = $("#teamSearch");
+  if (ts) ts.addEventListener("input", (e) => { state.search = e.target.value; renderTeam(); });
+  const ss = $("#skillSearch");
+  if (ss) ss.addEventListener("input", (e) => { state.search = e.target.value; renderSkills(); });
+  $$("[data-layout]", $("#tbActions")).forEach((b) =>
+    b.addEventListener("click", () => { state.layout = b.dataset.layout; renderTopbar(); renderTeam(); })
+  );
+}
+
+/* ------------------------------------------------------------------ *
+ * 视图：团队
+ * ------------------------------------------------------------------ */
+function renderTeam() {
+  const q = state.search.trim().toLowerCase();
+  const list = AGENTS.filter((a) => {
+    const byStatus = state.agentFilter === "all" || a.status === state.agentFilter;
+    const byQ = !q || a.name.toLowerCase().includes(q) || a.en.toLowerCase().includes(q) || a.role.includes(q);
+    return byStatus && byQ;
+  });
+
+  const counts = {
+    all: AGENTS.length,
+    busy: AGENTS.filter((a) => a.status === "busy").length,
+    idle: AGENTS.filter((a) => a.status === "idle").length,
+    offline: AGENTS.filter((a) => a.status === "offline").length
+  };
+
+  const cards = list
+    .map((a) => {
+      const pct = Math.round((a.tokens.used / a.tokens.cap) * 100);
+      const barCls = pct > 85 ? "danger" : pct > 65 ? "warn" : "";
+      return `
+      <div class="agent-card ${state.selectedAgent === a.id ? "sel" : ""}" role="button" tabindex="0" data-agent="${a.id}">
+        <div class="ac-top">
+          ${av(a, 38)}
+          <div style="min-width:0;flex:1">
+            <div class="ac-name">${a.name} <span class="ac-en">${a.en}</span>
+              ${a.status === "busy" ? '<span class="badge warn" style="margin-left:auto">工作中</span>' : ""}
+            </div>
+            <div class="ac-role">${a.role}</div>
+          </div>
+          <span class="dot ${a.status}" style="margin-top:6px"></span>
+        </div>
+        <div class="ac-meta">
+          <span class="badge mono">${a.model}</span>
+          <span style="display:inline-flex;align-items:center;gap:4px">${icon("i-sparkles", 11)} ${a.skills.length}</span>
+          <span style="display:inline-flex;align-items:center;gap:4px">${icon("i-shield", 11)} ${a.toolCount}</span>
+        </div>
+        <div class="ac-budget">
+          <div class="row"><span>上下文预算</span><span class="mono">${(a.tokens.used / 1000).toFixed(1)}k / ${(a.tokens.cap / 1000).toFixed(0)}k</span></div>
+          <div class="bar"><i class="${barCls}" style="width:${pct}%"></i></div>
+        </div>
+        <div class="ac-foot">
+          ${a.status === "busy" ? `<span class="dot busy"></span>${a.task}` : `${icon("i-clock", 11)} ${a.active}`}
+        </div>
+      </div>`;
+    })
+    .join("");
+
+  $("#view-team").innerHTML = `
+    <div class="filters">
+      <div class="seg">
+        <button class="${state.agentFilter === "all" ? "on" : ""}" data-filter="all">全部 ${counts.all}</button>
+        <button class="${state.agentFilter === "busy" ? "on" : ""}" data-filter="busy">工作中 ${counts.busy}</button>
+        <button class="${state.agentFilter === "idle" ? "on" : ""}" data-filter="idle">空闲 ${counts.idle}</button>
+        <button class="${state.agentFilter === "offline" ? "on" : ""}" data-filter="offline">离线 ${counts.offline}</button>
+      </div>
+      <div class="spacer"></div>
+      <span class="badge">${icon("i-branch", 11)} 按委派关系排序</span>
+    </div>
+    <div class="agent-grid ${state.layout === "list" ? "list" : ""}">
+      ${cards}
+      <div class="agent-card new" role="button" tabindex="0">
+        ${icon("i-plus", 18)} 新建 Agent
+        <span style="font-size:10.5px">从预设模板或空白开始</span>
+      </div>
+    </div>`;
+
+  $$("[data-filter]").forEach((b) =>
+    b.addEventListener("click", () => { state.agentFilter = b.dataset.filter; renderTeam(); })
+  );
+  $$("[data-agent]").forEach((b) =>
+    b.addEventListener("click", () => selectAgent(b.dataset.agent))
+  );
+}
+
+/* ------------------------------------------------------------------ *
+ * 视图：编排
+ * ------------------------------------------------------------------ */
+function renderOrg() {
+  $("#view-org").innerHTML = `
+    <div class="org-wrap">
+      <div class="org-col side">
+        <div class="panel" style="height:100%">
+          <div class="panel-head">${icon("i-plus", 12)} Agent 库</div>
+          <div class="panel-body" id="palette"></div>
+          <div style="padding:10px;border-top:1px solid var(--border)">
+            <button class="btn" style="width:100%;justify-content:center">${icon("i-layers", 13)} 从模板添加</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="org-col">
+        <div class="canvas" id="canvas">
+          <div class="canvas-toolbar">
+            <div class="glass">
+              <button class="btn ghost" id="zoomOut" title="缩小">${icon("i-zoom-out", 14)}</button>
+              <span class="mono" id="zoomLabel" style="display:grid;place-items:center;width:40px;color:var(--fg-muted)">100%</span>
+              <button class="btn ghost" id="zoomIn" title="放大">${icon("i-zoom-in", 14)}</button>
+            </div>
+            <button class="btn" id="autoLayout">${icon("i-layout", 13)}自动布局</button>
+            <div class="spacer" style="flex:1"></div>
+            <span class="badge accent">${icon("i-check", 11)} 环检测通过</span>
+          </div>
+
+          <div class="world" id="world">
+            <svg class="edges" id="edges">
+              <defs>
+                <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 0 L 10 5 L 0 10 z" fill="#3a4642"/>
+                </marker>
+              </defs>
+              <g id="edgeGroup"></g>
+            </svg>
+          </div>
+
+          <div class="canvas-status" id="canvasStatus"></div>
+        </div>
+      </div>
+
+      <div class="org-col side">
+        <div class="panel" style="height:100%">
+          <div class="panel-head">节点属性</div>
+          <div class="panel-body" id="propBody"></div>
+        </div>
+      </div>
+    </div>`;
+
+  renderPalette();
+  renderNodes();
+  renderProps();
+  renderStatus();
+  requestAnimationFrame(fitZoom);
+
+  $("#zoomIn").addEventListener("click", () => setZoom(state.zoom + 0.1));
+  $("#zoomOut").addEventListener("click", () => setZoom(state.zoom - 0.1));
+  $("#autoLayout").addEventListener("click", autoLayout);
+}
+
+function renderPalette() {
+  const used = NODES.map((n) => n.id);
+  const rest = AGENTS.filter((a) => !used.includes(a.id));
+  const body = $("#palette");
+  if (!body) return;
+  body.innerHTML =
+    rest
+      .map(
+        (a) => `<div class="palette-item" data-add="${a.id}" title="点击加入画布">
+          ${av(a, 20)}
+          <div><div class="nm">${a.name}</div><div class="rl">${a.en}</div></div>
+        </div>`
+      )
+      .join("") +
+    `<div class="empty-hint" style="padding:8px">点击 Agent 加入团队</div>`;
+  $$("[data-add]", body).forEach((el) =>
+    el.addEventListener("click", () => addNode(el.dataset.add))
+  );
+}
+
+function addNode(id) {
+  if (NODES.some((n) => n.id === id)) return;
+  const i = NODES.length;
+  NODES.push({ id, x: 40 + (i % 3) * 260, y: 26 + Math.floor(i / 3) * 140 });
+  state.selectedNode = id;
+  renderPalette();
+  renderNodes();
+  renderProps();
+  renderStatus();
+  renderTopbar();
+}
+
+function renderStatus() {
+  const el = $("#canvasStatus");
+  if (!el) return;
+  el.innerHTML = `
+    <span><b>${NODES.length}</b> 节点</span>
+    <span><b>${EDGES.length}</b> 条委派边</span>
+    <span>最大委派深度 <b>${maxDepth()}</b> / 5</span>
+    <span style="color:var(--success)">${icon("i-check", 11)} 无死锁</span>
+    <span style="margin-left:auto">拖动节点调整层级 · 点击节点编辑</span>`;
+}
+
+function renderNodes() {
+  const world = $("#world");
+  $$(".node", world).forEach((n) => n.remove());
+  NODES.forEach((n) => {
+    const a = agentById(n.id);
+    const el = document.createElement("div");
+    el.className = "node" + (state.selectedNode === n.id ? " sel" : "");
+    el.style.left = n.x + "px";
+    el.style.top = n.y + "px";
+    el.dataset.node = n.id;
+    el.innerHTML = `
+      ${av(a, 32)}
+      <div style="min-width:0">
+        <div class="nm">${a.name} <span class="dot ${a.status}"></span></div>
+        <div class="rl">${a.en}</div>
+        <div class="mdl">${a.model.replace("Claude ", "")}</div>
+      </div>`;
+    el.addEventListener("pointerdown", (e) => startDrag(e, n, el));
+    world.appendChild(el);
+  });
+  drawEdges();
+}
+
+function drawEdges() {
+  const g = $("#edgeGroup");
+  if (!g) return;
+  g.innerHTML = EDGES.map(([from, to]) => {
+    const a = NODES.find((n) => n.id === from);
+    const b = NODES.find((n) => n.id === to);
+    const x1 = a.x + 90, y1 = a.y + 68;
+    const x2 = b.x + 90, y2 = b.y;
+    const dy = Math.max(24, (y2 - y1) * 0.55);
+    const hot = state.selectedNode === from || state.selectedNode === to;
+    return `<path class="edge ${hot ? "hot" : ""}" d="M ${x1} ${y1} C ${x1} ${y1 + dy}, ${x2} ${y2 - dy}, ${x2} ${y2}" marker-end="url(#arrow)"/>`;
+  }).join("");
+}
+
+function startDrag(e, n, el) {
+  e.preventDefault();
+  state.selectedNode = n.id;
+  $$(".node").forEach((x) => x.classList.toggle("sel", x.dataset.node === n.id));
+  renderProps();
+  drawEdges();
+  el.classList.add("dragging");
+  const sx = e.clientX, sy = e.clientY, ox = n.x, oy = n.y;
+  const move = (ev) => {
+    n.x = Math.max(0, ox + (ev.clientX - sx) / state.zoom);
+    n.y = Math.max(0, oy + (ev.clientY - sy) / state.zoom);
+    el.style.left = n.x + "px";
+    el.style.top = n.y + "px";
+    drawEdges();
+  };
+  const up = () => {
+    el.classList.remove("dragging");
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", up);
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", up);
+}
+
+function autoLayout() {
+  const byLevel = {};
+  NODES.forEach((n) => {
+    const l = depthOf(n.id);
+    (byLevel[l] = byLevel[l] || []).push(n);
+  });
+  Object.keys(byLevel).forEach((l) => {
+    const arr = byLevel[l];
+    const gap = 260;
+    const startX = CANVAS_W / 2 - ((arr.length - 1) * gap) / 2 - 90;
+    arr.forEach((n, i) => { n.x = startX + i * gap; n.y = 26 + Number(l) * 140; });
+  });
+  renderNodes();
+}
+
+function depthOf(id) {
+  const ds = EDGES.filter(([, to]) => to === id).map(([from]) => from);
+  if (!ds.length) return 0;
+  return 1 + Math.max(...ds.map(depthOf));
+}
+
+function renderProps() {
+  const node = NODES.find((n) => n.id === state.selectedNode);
+  if (!node) return;
+  const a = agentById(node.id);
+  const parent = EDGES.find(([, to]) => to === node.id);
+  const children = EDGES.filter(([from]) => from === node.id).map(([, to]) => agentById(to));
+  const body = $("#propBody");
+  if (!body) return;
+  body.innerHTML = `
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
+      ${av(a, 38)}
+      <div><div style="font-size:13.5px;font-weight:600">${a.name}</div>
+      <div style="font-size:11px;color:var(--fg-dim)">${a.en} · 层级 ${depthOf(a.id)}</div></div>
+    </div>
+
+    <div class="prop-row">
+      <div class="prop-label">角色定义</div>
+      <div class="prop-val" style="color:var(--fg-muted)">${a.role}</div>
+    </div>
+
+    <div class="prop-row">
+      <div class="prop-label">模型</div>
+      <select class="sel-field">
+        <option>${a.model}</option>
+        <option>Claude Opus 4.5</option>
+        <option>GPT-5.1</option>
+        <option>Gemini 3 Pro</option>
+        <option>Kimi K2</option>
+      </select>
+    </div>
+
+    <div class="prop-row">
+      <div class="prop-label">人格预设</div>
+      <select class="sel-field">
+        <option>${a.persona}</option>
+        <option>默认</option>
+        <option>技术专家</option>
+        <option>Jarvis</option>
+        <option>管家</option>
+        <option>商务</option>
+      </select>
+    </div>
+
+    <div class="prop-row">
+      <div class="prop-label">汇报给</div>
+      <div class="prop-val">
+        ${parent ? `<span class="chip">${agentById(parent[0]).name}</span>` : '<span style="color:var(--fg-dim)">— 根节点</span>'}
+      </div>
+    </div>
+
+    <div class="prop-row">
+      <div class="prop-label">可委派给</div>
+      <div class="chiprow">
+        ${children.map((c) => `<span class="chip">${c.name}</span>`).join("") || '<span style="color:var(--fg-dim);font-size:11.5px">无下游节点</span>'}
+      </div>
+    </div>
+
+    <div class="prop-row">
+      <div class="prop-label">技能（${a.skills.length}）</div>
+      <div class="chiprow">
+        ${a.skills.map((s) => `<span class="chip">${(SKILLS.find((x) => x.id === s) || { name: s }).name}</span>`).join("")}
+      </div>
+    </div>
+
+    <div class="prop-row">
+      <div class="prop-label">token 预算</div>
+      <div style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--fg-dim);margin-bottom:5px">
+        <span>本任务已用</span><span class="mono">${(a.tokens.used / 1000).toFixed(1)}k / ${(a.tokens.cap / 1000).toFixed(0)}k</span>
+      </div>
+      <div class="bar"><i style="width:${Math.round((a.tokens.used / a.tokens.cap) * 100)}%"></i></div>
+    </div>
+
+    <div class="prop-row" style="margin-bottom:0">
+      <div class="prop-label">运行状态</div>
+      <div style="display:flex;align-items:center;gap:7px;font-size:12px">
+        ${statusDot(a.status)} ${statusLabel[a.status]}
+        <span style="color:var(--fg-dim);font-size:11px">· ${a.active}</span>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:7px;margin-top:18px">
+      <button class="btn" style="flex:1;justify-content:center">编辑身份</button>
+      <button class="btn icon" title="移除节点">${icon("i-trash", 14)}</button>
+    </div>`;
+}
+
+function applyTransform() {
+  const world = $("#world");
+  const c = $("#canvas");
+  if (!world || !c) return;
+  const tx = Math.max(0, (c.clientWidth - CANVAS_W * state.zoom) / 2);
+  const ty = Math.max(0, (c.clientHeight - CANVAS_H * state.zoom) / 2 - 4);
+  world.style.transform = `translate(${tx}px, ${ty}px) scale(${state.zoom})`;
+  const label = $("#zoomLabel");
+  if (label) label.textContent = Math.round(state.zoom * 100) + "%";
+}
+
+function fitZoom() {
+  const c = $("#canvas");
+  if (!c) return;
+  state.zoom = Math.max(
+    0.5,
+    Math.min(1, (c.clientWidth - 28) / CANVAS_W, (c.clientHeight - 96) / CANVAS_H)
+  );
+  applyTransform();
+}
+
+function setZoom(z) {
+  state.zoom = Math.min(1.6, Math.max(0.5, z));
+  applyTransform();
+}
+
+/* ------------------------------------------------------------------ *
+ * 视图：技能
+ * ------------------------------------------------------------------ */
+function renderSkills() {
+  const q = state.search.trim().toLowerCase();
+  const list = SKILLS.filter((s) => {
+    const bySrc = state.skillFilter === "all" || s.source === state.skillFilter;
+    const byQ = !q || s.name.includes(q) || s.id.includes(q) || s.desc.includes(q);
+    return bySrc && byQ;
+  });
+
+  const onCount = SKILLS.filter((s) => s.on).length;
+  const orphan = SKILLS.filter((s) => s.usedBy.length === 0).length;
+  const missing = SKILLS.filter((s) => s.missing).length;
+
+  const rows = list
+    .map((s) => {
+      const users = s.usedBy.map((id) => agentById(id)).filter(Boolean);
+      return `<div class="sk-row" data-skill="${s.id}">
+        <div class="sk-main">
+          <div class="sk-ico">${icon(s.icon, 14)}</div>
+          <div style="min-width:0">
+            <div class="sk-name">${s.name} ${s.missing ? `<span class="badge danger">${s.missing}</span>` : ""}</div>
+            <div class="sk-desc">${s.desc}</div>
+          </div>
+        </div>
+        <div>${srcBadge(s.source)}</div>
+        <div class="chiprow">${s.tools.map((t) => `<span class="chip mono">${t}</span>`).join("")}</div>
+        <div>${users.length ? `<div class="stack">${users.map((u) => av(u, 20)).join("")}</div>` : `<span class="badge warn">未使用</span>`}</div>
+        <div style="text-align:right"><button class="switch ${s.on ? "on" : ""}" data-toggle="${s.id}"></button></div>
+      </div>`;
+    })
+    .join("");
+
+  $("#view-skills").innerHTML = `
+    <div class="stats">
+      <div class="stat"><div class="k">技能总数</div><div class="v">${SKILLS.length}</div></div>
+      <div class="stat"><div class="k">已启用</div><div class="v">${onCount}<small> / ${SKILLS.length}</small></div></div>
+      <div class="stat"><div class="k">未被任何 Agent 使用</div><div class="v" style="color:var(--warning)">${orphan}</div></div>
+      <div class="stat"><div class="k">依赖缺失</div><div class="v" style="color:var(--danger)">${missing}</div></div>
+    </div>
+
+    <div class="filters">
+      <div class="seg">
+        ${["all", "内置", "插件", "工作区", "自定义"]
+          .map((f) => `<button class="${state.skillFilter === f ? "on" : ""}" data-src="${f}">${f === "all" ? "全部来源" : f}</button>`)
+          .join("")}
+      </div>
+    </div>
+
+    <div class="skill-table">
+      <div class="sk-row head">
+        <div>技能</div><div>来源</div><div>依赖工具</div><div>使用者</div><div style="text-align:right">启用</div>
+      </div>
+      ${rows || '<div style="padding:24px;text-align:center;color:var(--fg-dim);font-size:12px">没有匹配的技能</div>'}
+    </div>`;
+
+  $$("[data-src]").forEach((b) =>
+    b.addEventListener("click", () => { state.skillFilter = b.dataset.src; renderSkills(); })
+  );
+  $$("[data-toggle]").forEach((b) =>
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const s = SKILLS.find((x) => x.id === b.dataset.toggle);
+      s.on = !s.on;
+      renderSkills();
+    })
+  );
+  $$("[data-skill]").forEach((r) =>
+    r.addEventListener("click", () => openSkill(r.dataset.skill))
+  );
+}
+
+function openSkill(id) {
+  const s = SKILLS.find((x) => x.id === id);
+  if (!s) return;
+  const users = s.usedBy.map((x) => agentById(x)).filter(Boolean);
+  showInspector(`
+    <div class="ins-top">
+      <div class="sk-ico" style="width:38px;height:38px;border-radius:10px">${icon(s.icon, 18)}</div>
+      <div style="min-width:0;flex:1">
+        <div style="font-size:14px;font-weight:600">${s.name}</div>
+        <div style="font-size:11px;color:var(--fg-dim)" class="mono">${s.id} · v${s.ver}</div>
+      </div>
+      <button class="btn icon ghost" id="insClose">${icon("i-x", 15)}</button>
+    </div>`,
+    `<div style="margin-bottom:16px;color:var(--fg-muted);font-size:12px;line-height:1.65">${s.desc}</div>
+     <div class="prop-row">
+       <div class="prop-label">来源</div>${srcBadge(s.source)}
+     </div>
+     <div class="prop-row">
+       <div class="prop-label">允许调用的工具（权限边界）</div>
+       <div class="chiprow">${s.tools.map((t) => `<span class="chip mono">${t}</span>`).join("")}</div>
+     </div>
+     <div class="prop-row">
+       <div class="prop-label">使用此技能的 Agent（${users.length}）</div>
+       ${users.length
+         ? users.map((u) => `<div class="sp-row">${av(u, 20)}<div><div class="nm">${u.name}</div><div class="ds">${u.role}</div></div></div>`).join("")
+         : '<div style="color:var(--fg-dim);font-size:11.5px;padding:4px 0">暂无 Agent 引用，可考虑归档</div>'}
+     </div>
+     <div class="prop-row">
+       <div class="prop-label">SKILL.md 摘要</div>
+       <textarea class="field" rows="6" spellcheck="false"># ${s.name}
+
+当任务涉及「${s.desc.split(" · ")[0]}」时使用本技能。
+
+## 步骤
+1. 读取输入并校验参数
+2. 调用 ${s.tools.join(" / ")}
+3. 输出结构化结果，附引用与口径</textarea>
+     </div>
+     ${s.missing ? `<div class="badge danger" style="display:block;padding:8px 10px;margin-top:6px">${s.missing} · 安装后可启用</div>` : ""}`,
+    { foot: `<button class="btn primary" style="flex:1">打开 SKILL.md</button><button class="btn">在 Agent 中试跑</button>` }
+  );
+  $$("[data-ins-tab]", $("#insTabs")).forEach((t) => (t.style.display = "none"));
+}
+
+/* ------------------------------------------------------------------ *
+ * 视图：运行监控
+ * ------------------------------------------------------------------ */
+function renderRuns() {
+  $("#view-runs").innerHTML = `
+    <div class="kpis">
+      <div class="stat"><div class="k">进行中任务</div><div class="v">2 <small>个</small></div></div>
+      <div class="stat"><div class="k">今日 token</div><div class="v">184k</div></div>
+      <div class="stat"><div class="k">今日成本</div><div class="v">¥6.20</div></div>
+      <div class="stat"><div class="k">平均任务时长</div><div class="v">3<small> 分 12 秒</small></div></div>
+    </div>
+
+    <div class="run-grid">
+      <div class="card run-card">
+        <div class="run-head">
+          <div style="flex:1">
+            <div class="run-title">竞品分析报告 · Q4</div>
+            <div class="run-meta">由 导演 接管 · 6 个 Agent 参与 · 开始于 04:12 前</div>
+          </div>
+          <span class="badge warn"><span class="dot busy" style="display:inline-block;margin-right:4px"></span>运行中</span>
+          <button class="btn icon ghost">${icon("i-more", 15)}</button>
+        </div>
+
+        <div class="run-budgets">
+          <div class="budget"><div class="k"><span>token</span><b>18.2k / 26.8k</b></div><div class="bar"><i class="warn" style="width:68%"></i></div></div>
+          <div class="budget"><div class="k"><span>成本</span><b>¥0.42 / ¥1.00</b></div><div class="bar"><i style="width:42%"></i></div></div>
+          <div class="budget"><div class="k"><span>时长</span><b>04:12 / 10:00</b></div><div class="bar"><i style="width:42%"></i></div></div>
+          <div class="budget"><div class="k"><span>迭代</span><b>3 / 8</b></div><div class="bar"><i style="width:38%"></i></div></div>
+        </div>
+
+        <div class="section-title">编排执行流</div>
+        <div class="dag">
+          <div class="dag-col">
+            <div class="dag-node done">
+              <div class="t">${icon("i-check", 12)} 导演 · 拆解</div>
+              <div class="s">3 个子任务 · 0.4s</div>
+            </div>
+          </div>
+          <div class="dag-arrow">${icon("i-arrow", 14)}</div>
+          <div class="dag-col">
+            <div class="dag-node done"><div class="t">${icon("i-check", 12)} 侦察 · 调研</div><div class="s">9 个来源 · 12s</div></div>
+            <div class="dag-node running"><div class="t"><span class="dot busy"></span> 数据匠 · 建模</div><div class="s">正在计算功能矩阵</div></div>
+            <div class="dag-node waiting"><div class="t">${icon("i-clock", 12)} 扳手 · 脚本</div><div class="s">等待上游输入</div></div>
+          </div>
+          <div class="dag-arrow">${icon("i-arrow", 14)}</div>
+          <div class="dag-col">
+            <div class="dag-node running"><div class="t"><span class="dot busy"></span> 笔杆 · 成文</div><div class="s">已写 1,240 字</div></div>
+          </div>
+          <div class="dag-arrow">${icon("i-arrow", 14)}</div>
+          <div class="dag-col">
+            <div class="dag-node waiting"><div class="t">${icon("i-clock", 12)} 校对 · 审查</div><div class="s">等待初稿</div></div>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:8px;margin-top:16px;padding-top:14px;border-top:1px solid var(--border)">
+          <button class="btn">查看 trace</button>
+          <button class="btn">打开黑板</button>
+          <div style="flex:1"></div>
+          <button class="btn" style="color:var(--danger);border-color:#4a312e">中止任务</button>
+        </div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div class="panel">
+          <div class="panel-head">${icon("i-activity", 12)} 实时事件 <span class="badge" style="margin-left:auto">7</span></div>
+          <div class="panel-body timeline">
+            ${EVENTS.slice().reverse().map((e) => `
+              <div class="tl-item ${e.tone === "warn" ? "warn" : ""}">
+                <div class="tl-time">${e.t}</div>
+                <div class="tl-dot" style="background:${e.tone === "warn" ? "var(--warning)" : e.tone === "ok" ? "var(--success)" : "var(--fg-dim)"}"></div>
+                <div class="tl-body"><div class="tl-who">${e.who}</div><div class="tl-txt">${e.txt}</div></div>
+              </div>`).join("")}
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">${icon("i-book", 12)} 共享黑板</div>
+          <div class="panel-body" style="font-size:11.5px;line-height:1.7;color:var(--fg-muted)">
+            <div style="margin-bottom:8px"><span class="badge accent">组织级</span> 目标：输出一份可直接汇报的 Q4 竞品报告</div>
+            <div style="margin-bottom:8px"><span class="badge">部门级</span> 已确认 3 个主要竞品、9 个信源</div>
+            <div><span class="badge">节点级</span> 数据匠：价格带口径待导演确认</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="section-title" style="margin:20px 0 10px">历史运行</div>
+    <div class="card">
+      <div class="hist-row"><span class="dot idle"></span><b style="font-weight:600">竞品分析报告 · Q3</b><span class="badge">成功</span><span style="color:var(--fg-dim)">6 个 Agent · 4 分 02 秒</span><span style="margin-left:auto" class="mono">21.4k token · ¥0.51</span><span class="mono" style="color:var(--fg-dim)">昨天 15:20</span></div>
+      <div class="hist-row"><span class="dot idle"></span><b style="font-weight:600">技术博客初稿</b><span class="badge">成功</span><span style="color:var(--fg-dim)">3 个 Agent · 1 分 48 秒</span><span style="margin-left:auto" class="mono">9.8k token · ¥0.22</span><span class="mono" style="color:var(--fg-dim)">昨天 11:02</span></div>
+      <div class="hist-row"><span class="dot offline"></span><b style="font-weight:600">竞品价格抓取</b><span class="badge danger">失败 · 预算耗尽</span><span style="color:var(--fg-dim)">2 个 Agent · 8 分 51 秒</span><span style="margin-left:auto" class="mono">26.8k token · ¥0.94</span><span class="mono" style="color:var(--fg-dim)">10/15 09:14</span></div>
+    </div>`;
+}
+
+/* ------------------------------------------------------------------ *
+ * 视图：设置
+ * ------------------------------------------------------------------ */
+function renderSettings() {
+  const row = (nm, hint, ctl) => `
+    <div class="set-row">
+      <div class="info"><div class="nm">${nm}</div><div class="hint">${hint}</div></div>
+      <div class="ctl">${ctl}</div>
+    </div>`;
+  $("#view-settings").innerHTML = `
+    <div class="set-section">
+      <div class="section-title">运行时</div>
+      <div class="set-card">
+        ${row("最大委派深度", "超过该层级的委派会被拒绝，防止无限递归", '<select class="sel-field"><option>5 层</option><option>3 层</option><option>8 层</option></select>')}
+        ${row("并发 Agent 上限", "受宿主资源限制，超出后任务进入排队", '<select class="sel-field"><option>4</option><option>6</option><option>8</option></select>')}
+        ${row("实例池策略", "空闲实例的回收方式", '<select class="sel-field"><option>LRU 淘汰</option><option>保留全部</option></select>')}
+        ${row("失败自动转移", "Agent 失败时切换到备用 Agent 一次", '<div class="switch on" style="margin-left:auto"></div>')}
+      </div>
+    </div>
+
+    <div class="set-section">
+      <div class="section-title">预算与告警</div>
+      <div class="set-card">
+        ${row("单任务 token 上限", "达到上限后任务终止并回报", '<input class="field mono" value="32000" />')}
+        ${row("单任务成本上限", "按模型价格折算，单位 元", '<input class="field mono" value="1.00" />')}
+        ${row("预算告警阈值", "达到该比例时在事件流中告警", '<select class="sel-field"><option>60%</option><option>80%</option></select>')}
+        ${row("超预算时", "告警之后的行为", '<select class="sel-field"><option>仅告警</option><option>中止任务</option></select>')}
+      </div>
+    </div>
+
+    <div class="set-section">
+      <div class="section-title">安全</div>
+      <div class="set-card">
+        ${row("工具权限白名单", "Agent 只能调用技能声明过的工具", '<div class="switch on" style="margin-left:auto"></div>')}
+        ${row("外部写操作需确认", "文件写入、发布、发消息前请求确认", '<div class="switch on" style="margin-left:auto"></div>')}
+        ${row("组织级黑板共享", "允许跨部门读取共享记忆", '<div class="switch on" style="margin-left:auto"></div>')}
+      </div>
+    </div>`;
+}
+
+/* ------------------------------------------------------------------ *
+ * 检查器（Agent 详情）
+ * ------------------------------------------------------------------ */
+function showInspector(headHtml, bodyHtml, opts = {}) {
+  $("#insTop").innerHTML = headHtml;
+  $("#insTabs").innerHTML = "";
+  $("#insBody").innerHTML = bodyHtml;
+  const foot = $(".ins-foot");
+  foot.innerHTML = opts.foot || `<button class="btn primary" style="flex:1">保存更改</button>
+    <button class="btn">复制 Agent</button>
+    <button class="btn icon" title="更多">${icon("i-more", 15)}</button>`;
+  $("#inspector").classList.add("open");
+  const c = $("#insClose");
+  if (c) c.addEventListener("click", closeInspector);
+}
+
+function closeInspector() {
+  $("#inspector").classList.remove("open");
+  state.selectedAgent = null;
+  $$(".agent-card").forEach((c) => c.classList.remove("sel"));
+}
+
+function selectAgent(id) {
+  state.selectedAgent = id;
+  state.agentTab = "identity";
+  $$(".agent-card").forEach((c) => c.classList.toggle("sel", c.dataset.agent === id));
+  renderAgentInspector();
+}
+
+function renderAgentInspector() {
+  const a = agentById(state.selectedAgent);
+  if (!a) return;
+  showInspector(
+    `<div style="display:flex;align-items:center;gap:11px;width:100%">
+      ${av(a, 38)}
+      <div style="min-width:0;flex:1">
+        <div style="font-size:14px;font-weight:600;display:flex;align-items:center;gap:6px">${a.name}<span style="font-size:11px;color:var(--fg-dim);font-weight:400">${a.en}</span></div>
+        <div style="font-size:11px;color:var(--fg-dim)">${statusDot(a.status)} ${statusLabel[a.status]} · ${a.depth}</div>
+      </div>
+      <button class="btn icon ghost" id="insClose">${icon("i-x", 15)}</button>
+    </div>`,
+    "",
+    { foot: `<button class="btn primary" style="flex:1">保存更改</button>
+      <button class="btn">复制 Agent</button>
+      <button class="btn icon" title="更多">${icon("i-more", 15)}</button>` }
+  );
+  $("#insTabs").innerHTML = ["identity", "skills", "budget", "memory"]
+    .map((t) => `<button class="ins-tab ${state.agentTab === t ? "on" : ""}" data-ins-tab="${t}">${
+      { identity: "身份", skills: "技能", budget: "预算", memory: "记忆" }[t]
+    }</button>`)
+    .join("");
+  $$("[data-ins-tab]").forEach((b) =>
+    b.addEventListener("click", () => { state.agentTab = b.dataset.insTab; renderAgentInspector(); })
+  );
+  renderInsBody(a);
+}
+
+function renderInsBody(a) {
+  const body = $("#insBody");
+  if (state.agentTab === "identity") {
+    body.innerHTML = `
+      <div class="prop-row"><label class="lab">显示名</label><input class="field" value="${a.name}" /></div>
+      <div class="prop-row"><label class="lab">标识</label><input class="field mono" value="${a.id}" /></div>
+      <div class="prop-row"><label class="lab">角色定义</label><input class="field" value="${a.role}" /></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div class="prop-row"><label class="lab">模型</label>
+          <select class="sel-field"><option>${a.model}</option><option>Claude Opus 4.5</option><option>GPT-5.1</option><option>Gemini 3 Pro</option></select>
+        </div>
+        <div class="prop-row"><label class="lab">人格预设</label>
+          <select class="sel-field"><option>${a.persona}</option><option>默认</option><option>技术专家</option><option>Jarvis</option><option>管家</option><option>商务</option></select>
+        </div>
+      </div>
+      <div class="prop-row"><label class="lab">汇报给</label>
+        <select class="sel-field"><option>${a.reportsTo ? agentById(a.reportsTo).name : "— 根节点（直接对用户）"}</option></select>
+      </div>
+      <div class="prop-row"><label class="lab">SOUL.md（身份与行为原则）</label>
+        <textarea class="field" rows="9" spellcheck="false">${a.soul}</textarea>
+      </div>
+      <div class="prop-row" style="margin-bottom:0"><label class="lab">策略约束 POLICIES.yaml</label>
+        <textarea class="field" rows="4" spellcheck="false">max_delegation_depth: 3
+require_source_for_claims: true
+allow_external_write: false
+budget:
+  tokens: ${a.tokens.cap}
+  wall_clock_sec: 600</textarea>
+      </div>`;
+  } else if (state.agentTab === "skills") {
+    const rest = SKILLS.filter((s) => !a.skills.includes(s.id));
+    body.innerHTML = `
+      <div class="section-title">已启用（${a.skills.length}）</div>
+      <div class="skill-pick">
+        ${a.skills.map((sid) => {
+          const s = SKILLS.find((x) => x.id === sid) || { name: sid, desc: "", icon: "i-sparkles" };
+          return `<div class="sp-row">
+            <div class="sk-ico" style="width:24px;height:24px;flex:0 0 24px">${icon(s.icon, 12)}</div>
+            <div style="flex:1;min-width:0"><div class="nm">${s.name}</div><div class="ds">${s.desc || s.id}</div></div>
+            <button class="switch on"></button>
+          </div>`;
+        }).join("")}
+      </div>
+      <div class="section-title" style="margin-top:18px">可用技能（${rest.length}）</div>
+      <div class="skill-pick">
+        ${rest.slice(0, 6).map((s) => `
+          <div class="sp-row">
+            <div class="sk-ico" style="width:24px;height:24px;flex:0 0 24px;opacity:.7">${icon(s.icon, 12)}</div>
+            <div style="flex:1;min-width:0"><div class="nm" style="color:var(--fg-muted)">${s.name}</div><div class="ds">${s.desc}</div></div>
+            <button class="switch"></button>
+          </div>`).join("")}
+      </div>
+      <div style="margin-top:16px;padding:9px 10px;border:1px solid var(--border-accent);border-radius:8px;background:var(--surface2);font-size:11px;color:var(--fg-dim)">
+        ${icon("i-shield", 11)} 该 Agent 合计可调用 <b style="color:var(--fg-muted)">${a.toolCount}</b> 个工具，全部来自已启用技能的声明。
+      </div>`;
+  } else if (state.agentTab === "budget") {
+    const pct = Math.round((a.tokens.used / a.tokens.cap) * 100);
+    body.innerHTML = `
+      <div class="prop-row">
+        <div class="prop-label">本任务消耗</div>
+        <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--fg-dim);margin-bottom:6px">
+          <span>${pct}% 已用</span><span class="mono">${(a.tokens.used / 1000).toFixed(1)}k / ${(a.tokens.cap / 1000).toFixed(0)}k token</span>
+        </div>
+        <div class="bar" style="height:7px"><i class="${pct > 80 ? "danger" : pct > 60 ? "warn" : ""}" style="width:${pct}%"></i></div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div class="prop-row"><label class="lab">token 上限</label><input class="field mono" value="${a.tokens.cap}" /></div>
+        <div class="prop-row"><label class="lab">时长上限（秒）</label><input class="field mono" value="600" /></div>
+        <div class="prop-row"><label class="lab">迭代上限</label><input class="field mono" value="8" /></div>
+        <div class="prop-row"><label class="lab">工具调用上限</label><input class="field mono" value="40" /></div>
+      </div>
+      <div class="prop-row"><label class="lab">超预算行为</label>
+        <select class="sel-field"><option>告警后继续（由导演决定）</option><option>立即中止</option></select>
+      </div>
+      <div class="section-title" style="margin-top:18px">近 7 天用量</div>
+      <div style="display:flex;align-items:flex-end;gap:5px;height:64px;padding:6px 0">
+        ${[42, 61, 38, 74, 55, 88, 68].map((h) => `
+          <div style="flex:1;height:${h}%;background:${h > 80 ? "var(--warning)" : "#2f5c46"};border-radius:3px 3px 0 0"></div>`).join("")}
+      </div>
+      <div class="mono" style="display:flex;justify-content:space-between;color:var(--fg-dim);font-size:9.5px">
+        <span>周一</span><span>周二</span><span>周三</span><span>周四</span><span>周五</span><span>周六</span><span>今天</span>
+      </div>`;
+  } else {
+    body.innerHTML = `
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px">
+        <div class="stat" style="padding:10px 12px"><div class="k">片段记忆</div><div class="v" style="font-size:17px">142</div></div>
+        <div class="stat" style="padding:10px 12px"><div class="k">关系节点</div><div class="v" style="font-size:17px">37</div></div>
+      </div>
+      <div class="section-title">最近写入</div>
+      <div style="font-size:11.5px;color:var(--fg-muted);line-height:1.8">
+        <div style="padding:8px 0;border-bottom:1px solid var(--border)"><span class="badge accent">规则</span> 竞品价格必须标注抓取日期</div>
+        <div style="padding:8px 0;border-bottom:1px solid var(--border)"><span class="badge">偏好</span> 报告结构：结论 → 证据 → 附录</div>
+        <div style="padding:8px 0"><span class="badge warn">错误</span> 上次 Q3 报告因来源缺失被打回</div>
+      </div>
+      <button class="btn" style="width:100%;justify-content:center;margin-top:14px">${icon("i-zap", 13)} 触发一次记忆复盘</button>`;
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * 路由
+ * ------------------------------------------------------------------ */
+function setView(v) {
+  state.view = v;
+  state.search = "";
+  $$(".nav").forEach((b) => b.classList.toggle("on", b.dataset.view === v));
+  $$(".view").forEach((s) => s.classList.toggle("on", s.id === "view-" + v));
+  closeInspector();
+  renderTopbar();
+  if (v === "team") renderTeam();
+  if (v === "org") renderOrg();
+  if (v === "skills") renderSkills();
+  if (v === "runs") renderRuns();
+  if (v === "settings") renderSettings();
+  const nA = $("#navAgents"), nN = $("#navNodes"), nS = $("#navSkills");
+  if (nA) nA.textContent = AGENTS.length;
+  if (nN) nN.textContent = NODES.length + " 节点";
+  if (nS) nS.textContent = SKILLS.length;
+}
+
+$$(".nav[data-view]").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeInspector();
+});
+
+window.addEventListener("resize", () => {
+  if (state.view === "org") fitZoom();
+});
+
+/* 支持 #team / #org / #skills / #runs / #settings 直达，便于评审时截图对照 */
+const initialView = (location.hash || "").replace("#", "");
+setView(["team", "org", "skills", "runs", "settings"].includes(initialView) ? initialView : "team");
+</script>
+</body>
+</html>
