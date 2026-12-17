@@ -59,15 +59,18 @@ export function Button({
   disabled,
   icon,
   small,
+  iconOnly,
   style,
 }: {
   theme: PluginTheme;
+  /** Also the accessibility label, so it stays required when only the icon shows. */
   label: string;
   onPress: () => void;
   variant?: "default" | "primary" | "danger" | "ghost";
   disabled?: boolean;
   icon?: string;
   small?: boolean;
+  iconOnly?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const bg =
@@ -96,7 +99,7 @@ export function Button({
       ]}
     >
       {icon ? <Icon name={icon} size={small ? 12 : 14} color={fg} /> : null}
-      <Text style={{ color: fg, fontSize: small ? 12 : 13, fontWeight: "500" }}>{label}</Text>
+      {iconOnly && icon ? null : <Text style={{ color: fg, fontSize: small ? 12 : 13, fontWeight: "500" }}>{label}</Text>}
     </Pressable>
   );
 }

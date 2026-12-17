@@ -1,10 +1,13 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
-import { settings } from "./shared/settings";
 import { registerRpc } from "./server/rpc";
 import { WorkflowService } from "./server/service";
+import { createTools, toolsForRole } from "./server/tools";
+import { isTeamMember } from "./shared/agent-scope";
+import { settings, uiSettings } from "./shared/settings";
 
 export default function contribute(server: PluginServerContext) {
   const persisted = server.registerSettings(settings);
+  server.registerSettings(uiSettings);
 
   const readSettings = async () => {
     const state = await persisted.read();
@@ -13,12 +16,79 @@ export default function contribute(server: PluginServerContext) {
 
   const service = new WorkflowService({
     gitignoreRuntimeState: async () => (await readSettings())?.gitignoreRuntimeState ?? true,
+    budgetLimits: async () => {
+      const s = await readSettings();
+      return { runTokens: s?.budgetTokensPerRun ?? 0, runCostUsd: s?.budgetCostUsdPerRun ?? 0, pause: s?.pauseOnBudget ?? false };
+    },
+    timeoutMinutes: async () => (await readSettings())?.stageTimeoutMin ?? 30,
   });
+  const tools = createTools(service);
 
   registerRpc(server, service, {
     defaultProvider: async () => (await readSettings())?.defaultProvider ?? "claude/opus",
   });
 
+  // Agents bound to a role get the workflow tools; everyone else is untouched.
+  const removeOpenHook = server.addHook("agent.open.before", async ({ request }, { paseo }) => {
+    if (request.purpose === "history") return;
+    service.usePaseo(paseo);
+    void service.recover().catch(() => undefined);
+    const ctx = await service.resolveAgent(request.agentId);
+    if (!ctx) return;
+    // Only team members get workflow tools; a temporary session stays untouched even if an old binding points at it.
+    if (!isTeamMember(ctx.project, request.labels)) {
+      console.log(`[team-workflow] skip tools for non-member agent ${request.agentId} (${ctx.project.name} / ${ctx.roleKey})`);
+      return;
+    }
+    const injected = toolsForRole(tools, ctx.project, ctx.roleKey);
+    console.log(`[team-workflow] inject ${injected.length} tools → agent ${request.agentId} (${ctx.project.name} / ${ctx.roleKey})`);
+    return { ...request, tools: [...request.tools, ...injected] };
+  });
+
+  // Unbind a role whose agent was archived outside the plugin so the binding check stays honest.
+  // M2 B1/B4: track member turns; when one ends, add its usage and check what it still owes.
+  const removeTurnStart = server.addHook("agent.turn.before", async ({ agent }, { paseo }) => {
+    service.usePaseo(paseo);
+    service.turnStarted(agent.id);
+  });
+  const removeTurnEnd = server.addHook("agent.turn.after", async ({ agent, outcome }, { paseo }) => {
+    service.usePaseo(paseo);
+    try {
+      await service.turnEnded(agent.id, outcome.kind === "failed" ? { kind: "failed", error: outcome.error.message } : outcome.kind === "canceled" ? { kind: "canceled" } : { kind: "completed" });
+    } catch (error) {
+      console.error(`[team-workflow] turn end ${agent.id}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  });
+
+  // M5: a member's workspace archived mid-run.
+  const removeWorkspaceArchiveHook = server.addHook("workspace.archive.after", async ({ workspace }, { paseo }) => {
+    service.usePaseo(paseo);
+    await service.workspaceArchived(workspace.id, workspace.name);
+  });
+
+  // M2 B2: the watchdog only reads and writes run files, so it needs no live connection.
+  const watchdog = setInterval(() => {
+    void service.checkTimeouts().catch((error) => console.error(`[team-workflow] watchdog: ${error instanceof Error ? error.message : String(error)}`));
+  }, 60_000);
+
+  const removeArchiveHook = server.addHook("agent.archive.after", async ({ agent }, { paseo }) => {
+    service.usePaseo(paseo);
+    const ctx = await service.resolveAgent(agent.id);
+    if (!ctx) return;
+    await service.updateProject(ctx.project.id, (project) => ({
+      ...project,
+      roles: { ...project.roles, [ctx.roleKey]: { ...project.roles[ctx.roleKey]!, agentId: undefined } },
+    }));
+    if (ctx.run) await service.appendEvent(ctx.project.id, ctx.run.id, { level: "warn", type: "role.unbound", role: ctx.roleKey, message: `角色「${ctx.project.roles[ctx.roleKey]?.name}」的 Agent 已归档，绑定已解除` });
+  });
+
   console.log("[team-workflow] server ready");
-  return () => {};
+  return () => {
+    clearInterval(watchdog);
+    removeOpenHook();
+    removeTurnStart();
+    removeTurnEnd();
+    removeArchiveHook();
+    removeWorkspaceArchiveHook();
+  };
 }

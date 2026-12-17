@@ -1,6 +1,8 @@
-import { useRpc } from "@getpaseo/plugin/client";
+import { useState } from "react";
+import { useRpc, useSettings } from "@getpaseo/plugin/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as rpc from "../shared/rpc";
+import { UiSettingsSchema, uiSettings, type UiSettings } from "../shared/settings";
 
 export const keys = {
   projects: ["tw", "projects"] as const,
@@ -9,6 +11,7 @@ export const keys = {
   run: (id: string, runId: string) => ["tw", "run", id, runId] as const,
   events: (id: string, runId: string) => ["tw", "events", id, runId] as const,
   file: (id: string, path: string) => ["tw", "file", id, path] as const,
+  bindings: (id: string) => ["tw", "bindings", id] as const,
 };
 
 export function useProjects() {
@@ -35,13 +38,25 @@ export function useRuns(projectId: string | null, live = true) {
   });
 }
 
-export function useEvents(projectId: string | null, runId: string | null) {
+/** The newest `limit` events of a run, polled; raise `limit` to page back. */
+export function useEvents(projectId: string | null, runId: string | null, limit = 200) {
   const list = useRpc(rpc.eventsList);
   return useQuery({
-    queryKey: keys.events(projectId ?? "none", runId ?? "none"),
-    queryFn: () => list({ projectId: projectId!, runId: runId!, afterSeq: -1, limit: 500 }),
+    queryKey: [...keys.events(projectId ?? "none", runId ?? "none"), limit],
+    queryFn: () => list({ projectId: projectId!, runId: runId!, afterSeq: -1, limit, tail: true }),
     enabled: projectId !== null && runId !== null,
     refetchInterval: 3000,
+  });
+}
+
+/** Roles that enabled stages need but that have no live agent. Re-checked every 10 s. */
+export function useBindingCheck(projectId: string | null) {
+  const check = useRpc(rpc.projectCheckBindings);
+  return useQuery({
+    queryKey: keys.bindings(projectId ?? "none"),
+    queryFn: () => check({ projectId: projectId! }),
+    enabled: projectId !== null,
+    refetchInterval: 10_000,
   });
 }
 
@@ -89,7 +104,17 @@ export function useRunMutations(projectId: string | null) {
   const retry = useRpc(rpc.stageRetry);
   const force = useRpc(rpc.stageForceComplete);
   const updateBug = useRpc(rpc.bugUpdate);
+  const approveTask = useRpc(rpc.taskApprove);
+  const rejectTask = useRpc(rpc.taskReject);
+  const message = useRpc(rpc.runMessage);
+  const redispatch = useRpc(rpc.taskRedispatch);
+  const answer = useRpc(rpc.questionAnswer);
   return {
+    redispatch: useMutation({ mutationFn: redispatch, onSuccess: done }),
+    answer: useMutation({ mutationFn: answer, onSuccess: done }),
+    approveTask: useMutation({ mutationFn: approveTask, onSuccess: done }),
+    rejectTask: useMutation({ mutationFn: rejectTask, onSuccess: done }),
+    message: useMutation({ mutationFn: message, onSuccess: done }),
     create: useMutation({ mutationFn: create, onSuccess: done }),
     control: useMutation({ mutationFn: control, onSuccess: done }),
     approve: useMutation({ mutationFn: approve, onSuccess: done }),
@@ -103,4 +128,19 @@ export function useRunMutations(projectId: string | null) {
 export function errorText(error: unknown): string | null {
   if (!error) return null;
   return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * One remembered view preference. Changes show at once and are saved in the background; if saving
+ * fails (e.g. another window saved first) the choice still holds for this visit.
+ */
+export function useUiPreference<K extends keyof UiSettings>(key: K): [UiSettings[K], (value: UiSettings[K]) => void] {
+  const state = useSettings(uiSettings);
+  const [local, setLocal] = useState<UiSettings[K] | null>(null);
+  const stored = state.status === "ready" ? state.values[key] : UiSettingsSchema.parse({})[key];
+  const set = (value: UiSettings[K]) => {
+    setLocal(value);
+    if (state.status === "ready" && state.values[key] !== value) void state.save({ ...state.values, [key]: value }, state.revision);
+  };
+  return [local ?? stored, set];
 }

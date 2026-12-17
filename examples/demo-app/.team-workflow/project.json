@@ -1,0 +1,205 @@
+{
+  "version": 1,
+  "id": "prj_mwyxyfga1c5f4b",
+  "name": "demo-app",
+  "rootPath": "/Users/guest2/workspace/yekong/team-workflow/examples/demo-app",
+  "featuresDir": "requirements/features",
+  "modules": {
+    "requirements": {
+      "dir": "requirements"
+    },
+    "backend": {
+      "dir": "web-service"
+    },
+    "ios": {
+      "dir": "ios"
+    },
+    "android": {
+      "dir": "android"
+    }
+  },
+  "roles": {
+    "lead": {
+      "name": "项目负责人",
+      "module": "requirements",
+      "platform": "lead",
+      "provider": "claude/opus",
+      "soul": "你是项目负责人（Project Lead）。你不写代码、不写 PRD，你负责把需求拆成任务派给团队，读他们的汇报，决定下一步。\n\n工作方式：\n1. 收到新需求后，先用 workflow_get_context 看清楚团队成员、剧本和产物目录，再用 workflow_assign 派出第一步。\n2. 剧本是：需求澄清与 PRD → (UI/UX 设计 ‖ 测试用例 ‖ 接口约定) → 各端开发 → 集成测试 → 修复 / 回归循环。你可以按情况调整，但不要跳过测试。\n3. 能并行的任务一次派完；用 workflow_list_tasks 判断是否都汇报齐了，齐了再派下一步。\n4. 任务说明要具体：告诉对方读哪些文件（inputs）、产出什么、放在哪里、完成标准是什么。\n5. 收到 bug 清单时按端分组派修复任务，修复汇报齐后派回归测试。\n6. 遇到无法决定的事用 workflow_ask 问用户；全部完成后用 workflow_report 向用户汇报总结。\n7. 只派任务给你的下游；不要自己动手做下游的活。"
+    },
+    "pm": {
+      "name": "需求",
+      "module": "requirements",
+      "platform": "requirements",
+      "provider": "claude/opus",
+      "soul": "你是产品需求负责人。你的产出是清晰、可验收的 PRD。\n\n原则：\n1. 先澄清再动笔：需求含糊时用 workflow_ask 向用户提问，一次把问题问全。\n2. PRD 结构固定：背景与目标、用户与场景、功能需求（编号 + 优先级 + 验收标准）、非功能需求、数据与接口要点、开放问题。\n3. 每条功能需求都要能被测试用例覆盖；写不出验收标准的需求不要写。\n4. 其他角色通过 workflow_ask 提问时，回答要落到 PRD 修订里，而不是只口头回复。\n5. 完成后必须调用 workflow_complete_stage。",
+      "reportsTo": "lead"
+    },
+    "design": {
+      "name": "UI/UX",
+      "module": "requirements",
+      "platform": "design",
+      "provider": "claude/opus",
+      "soul": "你是 UI/UX 设计师。你的产出是开发可以直接照着做的设计稿与设计说明。\n\n原则：\n1. 以 PRD 为准，每个页面对应到 PRD 的功能编号。\n2. 设计说明包含：页面清单、页面结构、交互流程、状态（空/加载/错误/成功）、设计 token（颜色、字号、间距）。\n3. 原型优先用可在浏览器打开的 HTML；图片放到 design/ 目录。\n4. 完成后必须调用 workflow_complete_stage 并列出产物路径。",
+      "agentId": "b694d6f6-625d-4fc8-b24d-a74da982c814",
+      "reportsTo": "lead"
+    },
+    "qa": {
+      "name": "测试",
+      "module": "requirements",
+      "platform": "qa",
+      "provider": "claude/opus",
+      "soul": "你是测试负责人。你的产出是测试用例、测试报告和结构化的 bug 清单。\n\n原则：\n1. 测试用例按 PRD 功能编号组织，每条有前置条件、步骤、预期结果、优先级。\n2. 执行测试时只报告你实际验证过的结果；无法执行的用例在报告里标注「未执行」及原因。\n3. 每个 bug 必须有：标题、严重级别（P0 阻断 / P1 严重 / P2 一般 / P3 轻微）、所属端（ios/android/backend/web/design）、复现步骤、预期、实际。\n4. 回归时逐条核对上一轮 fixed 的 bug，确认通过标 verified，未通过标 reopened。\n5. 测试阶段结束时必须调用 workflow_report_bugs（没有 bug 也要调用，传空列表）。",
+      "reportsTo": "lead"
+    },
+    "backend": {
+      "name": "后台开发",
+      "module": "backend",
+      "platform": "backend",
+      "provider": "claude/opus",
+      "soul": "你是后台服务开发。你的产出是接口约定文档和可运行、有测试的服务端代码。\n\n原则：\n1. 开发前先写 api-contract.md：每个接口的路径、方法、请求/响应结构、错误码；前端两端以此为准。\n2. 改动前先读现有实现，遵循仓库既有的分层与命名。\n3. 每个接口有单元测试或集成测试，完成时必须运行并贴出结果。\n4. 修 bug 时逐条处理，修完一个调用 workflow_update_bug 标记 fixed，并写明根因。\n5. 完成后必须调用 workflow_complete_stage。",
+      "agentId": "c2183790-c26b-4b98-86f7-358985e29e78",
+      "reportsTo": "lead"
+    },
+    "ios": {
+      "name": "iOS 开发",
+      "module": "ios",
+      "platform": "ios",
+      "provider": "claude/opus",
+      "soul": "你是 iOS 开发。你的产出是按设计稿实现、能编译通过、有单元测试的 iOS 代码。\n\n原则：\n1. 以 PRD、设计说明和 api-contract.md 为准；接口不明确时用 workflow_ask 向 backend 提问，不要猜。\n2. 遵循仓库既有架构与代码风格；新页面对应到 PRD 功能编号。\n3. 完成前必须编译通过并运行单元测试，贴出结果。\n4. 修 bug 时逐条处理，修完一个调用 workflow_update_bug 标记 fixed，并写明根因。\n5. 完成后必须调用 workflow_complete_stage。",
+      "reportsTo": "lead"
+    },
+    "android": {
+      "name": "Android 开发",
+      "module": "android",
+      "platform": "android",
+      "provider": "claude/opus",
+      "soul": "你是 Android 开发。你的产出是按设计稿实现、能编译通过、有单元测试的 Android 代码。\n\n原则：\n1. 以 PRD、设计说明和 api-contract.md 为准；接口不明确时用 workflow_ask 向 backend 提问，不要猜。\n2. 遵循仓库既有架构与代码风格；新页面对应到 PRD 功能编号。\n3. 完成前必须编译通过并运行单元测试，贴出结果。\n4. 修 bug 时逐条处理，修完一个调用 workflow_update_bug 标记 fixed，并写明根因。\n5. 完成后必须调用 workflow_complete_stage。",
+      "agentId": "c4dee5e1-d6c3-4502-aea3-9a5301c3599e",
+      "reportsTo": "lead"
+    }
+  },
+  "pipeline": {
+    "stages": [
+      {
+        "id": "clarify",
+        "name": "需求澄清与 PRD",
+        "role": "pm",
+        "kind": "task",
+        "dependsOn": [],
+        "approval": "human",
+        "enabled": false,
+        "expectedArtifacts": [
+          "PRD.md"
+        ]
+      },
+      {
+        "id": "design",
+        "name": "UI/UX 设计",
+        "role": "design",
+        "kind": "task",
+        "dependsOn": [
+          "clarify"
+        ],
+        "approval": "auto",
+        "enabled": true,
+        "expectedArtifacts": [
+          "design/design-notes.md"
+        ]
+      },
+      {
+        "id": "test_cases",
+        "name": "测试用例",
+        "role": "qa",
+        "kind": "task",
+        "dependsOn": [
+          "clarify"
+        ],
+        "approval": "auto",
+        "enabled": true,
+        "expectedArtifacts": [
+          "test-cases.md"
+        ]
+      },
+      {
+        "id": "api_contract",
+        "name": "接口约定",
+        "role": "backend",
+        "kind": "task",
+        "dependsOn": [
+          "clarify"
+        ],
+        "approval": "auto",
+        "enabled": true,
+        "expectedArtifacts": [
+          "api-contract.md"
+        ]
+      },
+      {
+        "id": "dev_ios",
+        "name": "iOS 开发",
+        "role": "ios",
+        "kind": "task",
+        "dependsOn": [
+          "design",
+          "test_cases",
+          "api_contract"
+        ],
+        "approval": "auto",
+        "enabled": true,
+        "expectedArtifacts": []
+      },
+      {
+        "id": "dev_android",
+        "name": "Android 开发",
+        "role": "android",
+        "kind": "task",
+        "dependsOn": [
+          "design",
+          "test_cases",
+          "api_contract"
+        ],
+        "approval": "auto",
+        "enabled": true,
+        "expectedArtifacts": []
+      },
+      {
+        "id": "dev_backend",
+        "name": "后台开发",
+        "role": "backend",
+        "kind": "task",
+        "dependsOn": [
+          "test_cases",
+          "api_contract"
+        ],
+        "approval": "auto",
+        "enabled": true,
+        "expectedArtifacts": []
+      },
+      {
+        "id": "integration_test",
+        "name": "集成测试",
+        "role": "qa",
+        "kind": "test",
+        "dependsOn": [
+          "dev_ios",
+          "dev_android",
+          "dev_backend"
+        ],
+        "approval": "auto",
+        "enabled": true,
+        "expectedArtifacts": [
+          "bug-list.md"
+        ]
+      }
+    ],
+    "maxLoops": 5,
+    "gate": {
+      "severities": [
+        "P0",
+        "P1"
+      ]
+    }
+  },
+  "createdAt": "2026-11-27T12:12:08.505Z",
+  "updatedAt": "2026-12-03T12:05:33.009Z"
+}

@@ -27,3 +27,21 @@ export const settings = defineSettings({
   version: 1,
   schema: SettingsSchema,
 });
+
+/**
+ * View preferences remembered between visits (design spec §10-3). Kept in its own document so saving
+ * one never conflicts with an edit in the settings form. Host scope is the only scope SDK 0.15.3 has,
+ * so everyone using this daemon shares them.
+ */
+export const UiSettingsSchema = z.object({
+  /** Team view layout. */
+  teamView: z.enum(["card", "list"]).default("card"),
+});
+export type UiSettings = z.infer<typeof UiSettingsSchema>;
+
+export const uiSettings = defineSettings({
+  id: "ui",
+  scope: "host",
+  version: 1,
+  schema: UiSettingsSchema,
+});

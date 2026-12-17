@@ -14,6 +14,7 @@ import {
   type WorkflowEvent,
   WorkflowEventSchema,
 } from "../shared/model";
+import { TemplateSchema, type Template } from "../shared/templates";
 
 export const STATE_DIR = ".team-workflow";
 
@@ -92,6 +93,8 @@ export class RegistryStore {
 
 export class ProjectStore {
   readonly dir: string;
+  /** Last event seq per run, so appends do not re-read the whole file (M5). */
+  private readonly lastSeq = new Map<string, number>();
 
   constructor(readonly rootPath: string) {
     this.dir = path.join(rootPath, STATE_DIR);
@@ -122,10 +125,59 @@ export class ProjectStore {
     }
   }
 
+  // ---- saved team templates (M3 C4) ----
+
+  private templateFile(id: string): string {
+    return path.join(this.dir, "templates", `${safeName(id)}.json`);
+  }
+
+  async listTemplates(): Promise<Template[]> {
+    let files: string[];
+    try {
+      files = await readdir(path.join(this.dir, "templates"));
+    } catch {
+      return [];
+    }
+    const out: Template[] = [];
+    for (const file of files.filter((f) => f.endsWith(".json")).sort()) {
+      try {
+        const parsed = TemplateSchema.safeParse(await readJson(path.join(this.dir, "templates", file)));
+        if (parsed.success) out.push(parsed.data);
+      } catch {
+        // A broken template file must not hide the others.
+      }
+    }
+    return out;
+  }
+
+  async writeTemplate(template: Template): Promise<void> {
+    await mkdir(path.join(this.dir, "templates"), { recursive: true });
+    await writeJsonAtomic(this.templateFile(template.id), TemplateSchema.parse(template));
+  }
+
+  async deleteTemplate(id: string): Promise<boolean> {
+    try {
+      await rm(this.templateFile(id));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async readProject(): Promise<ProjectConfig | null> {
-    const raw = await readJson(this.projectFile);
+    let raw: unknown;
+    try {
+      raw = await readJson(this.projectFile);
+    } catch (error) {
+      throw new Error(`项目配置损坏，不是合法的 JSON：${this.projectFile}（${error instanceof Error ? error.message : String(error)}）。可以从 git 恢复，或修好后在项目视图重新载入。`);
+    }
     if (raw === null) return null;
-    return ProjectConfigSchema.parse(raw);
+    const parsed = ProjectConfigSchema.safeParse(raw);
+    if (!parsed.success) {
+      const first = parsed.error.issues[0];
+      throw new Error(`项目配置损坏：${this.projectFile} 的 ${first?.path.join(".") || "根"} ${first?.message ?? ""}。可以从 git 恢复，或修好后在项目视图重新载入。`);
+    }
+    return migrateProject(parsed.data);
   }
 
   async writeProject(project: ProjectConfig): Promise<void> {
@@ -175,15 +227,25 @@ export class ProjectStore {
   /** Appends events, assigning sequence numbers that continue from the file's last line. */
   async appendEvents(runId: string, events: NewEvent[]): Promise<WorkflowEvent[]> {
     if (events.length === 0) return [];
-    const existing = await this.readEvents(runId, { afterSeq: -1, limit: Number.MAX_SAFE_INTEGER });
-    let seq = existing.length ? existing[existing.length - 1]!.seq : -1;
+    let seq: number;
+    const cached = this.lastSeq.get(runId);
+    if (cached !== undefined) seq = cached;
+    else {
+      const tail = await this.readEvents(runId, { afterSeq: -1, limit: 1, tail: true });
+      seq = tail.length ? tail[0]!.seq : -1;
+    }
     const stamped: WorkflowEvent[] = events.map((e) => ({ ...e, seq: ++seq }));
     await mkdir(path.dirname(this.eventsFile(runId)), { recursive: true });
     await appendFile(this.eventsFile(runId), stamped.map((e) => JSON.stringify(e)).join("\n") + "\n", "utf8");
+    this.lastSeq.set(runId, seq);
     return stamped;
   }
 
-  async readEvents(runId: string, options: { afterSeq: number; limit: number }): Promise<WorkflowEvent[]> {
+  /**
+   * Reads events after `afterSeq` and before `beforeSeq`. By default the oldest `limit` of those; with
+   * `tail`, the newest `limit` (what a live view wants), still in ascending order.
+   */
+  async readEvents(runId: string, options: { afterSeq: number; limit: number; beforeSeq?: number; tail?: boolean }): Promise<WorkflowEvent[]> {
     let text: string;
     try {
       text = await readFile(this.eventsFile(runId), "utf8");
@@ -196,12 +258,12 @@ export class ProjectStore {
       if (!line.trim()) continue;
       try {
         const parsed = WorkflowEventSchema.safeParse(JSON.parse(line));
-        if (parsed.success && parsed.data.seq > options.afterSeq) events.push(parsed.data);
+        if (parsed.success && parsed.data.seq > options.afterSeq && (options.beforeSeq === undefined || parsed.data.seq < options.beforeSeq)) events.push(parsed.data);
       } catch {
         // A torn final line after a crash is dropped rather than failing the whole read.
       }
     }
-    return events.slice(0, options.limit);
+    return options.tail ? events.slice(Math.max(0, events.length - options.limit)) : events.slice(0, options.limit);
   }
 
   /** Reads a project-relative file, refusing paths that escape the root. */
@@ -241,4 +303,20 @@ function safeName(id: string): string {
 
 export function newId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}${randomBytes(3).toString("hex")}`;
+}
+
+/**
+ * Upgrades older project files in memory; the next write persists it. 0.0 templates told members to
+ * call `workflow_complete_stage`, which M1 renamed to `workflow_report`.
+ */
+export function migrateProject(project: ProjectConfig): ProjectConfig {
+  let changed = false;
+  const roles = Object.fromEntries(
+    Object.entries(project.roles).map(([key, role]) => {
+      if (!role.soul.includes("workflow_complete_stage")) return [key, role];
+      changed = true;
+      return [key, { ...role, soul: role.soul.replace(/workflow_complete_stage 并列出产物路径/g, "workflow_report，在 artifacts 里列出产物路径").replace(/workflow_complete_stage/g, "workflow_report") }];
+    }),
+  );
+  return changed ? { ...project, roles } : project;
 }

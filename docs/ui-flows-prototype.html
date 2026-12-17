@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Team Workflow · 流程规划 · 原型（CR-002 草案）</title>
+<style>
+  :root {
+    /* 与 ui-prototype.html / ui-agents-prototype.html 相同：Paseo dark (teal) token */
+    --surface0: #181B1A; --surface1: #1E2120; --surface2: #272A29; --surface3: #434645;
+    --sidebar: #141716; --fg: #FAFAFA; --fg-muted: #A1A5A4; --fg-dim: #717574;
+    --border: #252B2A; --border-accent: #2F3534;
+    --accent: #20744A; --accent-bright: #7CCBA0;
+    --success: #6CB17B; --danger: #D8847B; --warning: #C09664;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--surface0); color: var(--fg); font-family: var(--font); font-size: 13px; line-height: 1.5; overflow: hidden; }
+  button, input, select, textarea { font-family: inherit; font-size: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 2px; border-radius: 6px; }
+  .shell { display: flex; height: 100vh; }
+  .sidebar { width: 200px; flex: 0 0 200px; background: var(--sidebar); border-right: 1px solid var(--border); padding: 12px 8px; overflow-y: auto; }
+  .sb-title { font-weight: 600; padding: 4px 8px 10px; }
+  .sb-label { font-size: 10.5px; letter-spacing: .7px; color: var(--fg-dim); padding: 12px 8px 6px; font-weight: 600; }
+  .nav { display: flex; align-items: center; gap: 8px; padding: 7px 9px; border-radius: 8px; color: var(--fg-muted); border: 0; background: transparent; width: 100%; text-align: left; font-size: 12.5px; min-height: 36px; }
+  .nav:hover { background: var(--surface1); color: var(--fg); }
+  .nav.on { background: var(--surface2); color: var(--fg); box-shadow: inset 0 0 0 1px var(--border-accent); }
+  .nav .count { margin-left: auto; font-size: 10.5px; color: var(--fg-dim); }
+  .nav .count.hot { color: #eaf6ef; background: var(--accent); border-radius: 999px; padding: 0 6px; }
+  .new { font-size: 9.5px; color: var(--accent-bright); border: 1px solid var(--accent); border-radius: 999px; padding: 0 5px; }
+  .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .topbar { min-height: 56px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 12px; padding: 8px 18px; }
+  .tb-title { font-size: 14px; font-weight: 600; }
+  .tb-sub { font-size: 11.5px; color: var(--fg-muted); }
+  .tb-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .btn { height: 34px; padding: 0 12px; border-radius: 7px; border: 1px solid var(--border-accent); background: var(--surface1); color: var(--fg); font-size: 12.5px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .btn:hover { background: var(--surface2); }
+  .btn.primary { background: var(--accent); border-color: transparent; color: #eaf6ef; font-weight: 500; }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--fg-muted); }
+  .btn.danger { color: var(--danger); border-color: #4a312e; }
+  .btn.sm { height: 28px; padding: 0 9px; font-size: 12px; }
+  .badge { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border-accent); color: var(--fg-muted); white-space: nowrap; }
+  .badge.accent { color: var(--accent-bright); border-color: var(--accent); }
+  .badge.ok { color: var(--success); border-color: #2f4a37; }
+  .badge.warn { color: var(--warning); border-color: #4a3d2e; }
+  .badge.danger { color: var(--danger); border-color: #4a312e; }
+  .body-row { flex: 1; display: flex; min-height: 0; }
+  .list { width: 220px; flex: 0 0 220px; border-right: 1px solid var(--border); padding: 12px 10px; overflow-y: auto; }
+  .list .sec { font-size: 10.5px; color: var(--fg-dim); letter-spacing: .6px; font-weight: 600; margin: 10px 4px 6px; }
+  .flow-item { border: 1px solid transparent; border-radius: 9px; padding: 8px 10px; cursor: pointer; margin-bottom: 4px; }
+  .flow-item:hover { background: var(--surface1); }
+  .flow-item.on { background: var(--surface2); border-color: var(--border-accent); }
+  .flow-item .nm { font-weight: 600; font-size: 12.5px; display: flex; gap: 6px; align-items: center; }
+  .flow-item .ds { font-size: 11px; color: var(--fg-dim); }
+  .center { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 12px 16px; gap: 10px; overflow-y: auto; }
+  .canvas { position: relative; height: 420px; border: 1px solid var(--border); border-radius: 10px; background:
+      radial-gradient(circle at 1px 1px, #232726 1px, transparent 0) 0 0 / 22px 22px, var(--surface0); overflow: auto; }
+  .world { position: relative; width: 1240px; height: 400px; transform-origin: 0 0; }
+  .node { position: absolute; width: 168px; min-height: 76px; border-radius: 10px; border: 1px solid var(--border-accent); background: var(--surface1); padding: 8px 10px; cursor: pointer; }
+  .node.human { border-left: 3px solid var(--accent-bright); }
+  .node.sel { border-color: var(--accent-bright); box-shadow: 0 0 0 1px var(--accent-bright); background: var(--surface2); }
+  .node.err { border-color: var(--danger); }
+  .node .t { font-weight: 600; font-size: 12.5px; display: flex; align-items: center; gap: 6px; }
+  .node .who { font-size: 11px; color: var(--fg-muted); }
+  .node .tags { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+  .node .st { font-size: 11px; display: flex; align-items: center; gap: 5px; margin-top: 3px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; background: var(--fg-dim); }
+  .dot.run { background: var(--warning); animation: pulse 1.4s infinite; }
+  .dot.ok { background: var(--success); }
+  .dot.me { background: var(--accent-bright); }
+  .dot.bad { background: var(--danger); }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .edge { position: absolute; height: 2px; background: var(--border-accent); transform-origin: 0 50%; }
+  .edge.hot { background: var(--accent-bright); }
+  .edge.back { background: repeating-linear-gradient(90deg, var(--danger) 0 6px, transparent 6px 11px); }
+  .end { position: absolute; width: 8px; height: 8px; border-radius: 50%; background: var(--fg-muted); }
+  .statusbar { display: flex; gap: 14px; font-size: 11.5px; color: var(--fg-muted); flex-wrap: wrap; }
+  .statusbar b { color: var(--fg); }
+  .props { width: 340px; flex: 0 0 340px; border-left: 1px solid var(--border); padding: 14px; overflow-y: auto; }
+  .props h3 { margin: 0 0 4px; font-size: 14px; }
+  .prop { margin-top: 12px; }
+  .prop .k { font-size: 10.5px; color: var(--fg-dim); font-weight: 600; letter-spacing: .5px; margin-bottom: 5px; }
+  .field { min-height: 32px; padding: 6px 10px; border-radius: 7px; background: var(--surface1); border: 1px solid var(--border); color: var(--fg); outline: none; width: 100%; }
+  textarea.field { resize: vertical; line-height: 1.6; }
+  .seg { display: inline-flex; background: var(--surface1); border: 1px solid var(--border); border-radius: 8px; padding: 2px; gap: 2px; }
+  .seg button { border: 0; background: transparent; color: var(--fg-muted); padding: 5px 10px; border-radius: 6px; font-size: 12px; }
+  .seg button.on { background: var(--surface2); color: var(--fg); }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .chip { border: 1px solid var(--border-accent); background: var(--surface1); border-radius: 999px; padding: 3px 9px; font-size: 11.5px; color: var(--fg-muted); }
+  .chip.on { border-color: var(--accent); color: var(--accent-bright); }
+  .chip .warn { color: var(--warning); }
+  .switch { width: 34px; height: 20px; border-radius: 999px; background: var(--surface3); position: relative; border: 0; }
+  .switch::after { content: ""; position: absolute; width: 16px; height: 16px; border-radius: 50%; background: #fff; top: 2px; left: 2px; transition: left .15s; }
+  .switch.on { background: var(--accent); }
+  .switch.on::after { left: 16px; }
+  .note { font-size: 11px; color: var(--fg-dim); margin-top: 4px; }
+  .card { border: 1px solid var(--border); background: var(--surface1); border-radius: 10px; padding: 12px; }
+  .todo { border-color: var(--accent); }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .mono { font-family: var(--mono); font-size: 11.5px; color: var(--fg-muted); }
+  .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: grid; place-items: center; z-index: 10; }
+  .modal { width: min(520px, 94vw); background: var(--surface1); border: 1px solid var(--border-accent); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .modal h2 { margin: 0; font-size: 15px; }
+  .opt { border: 1px solid var(--border-accent); border-radius: 9px; padding: 9px 11px; cursor: pointer; }
+  .opt.on { border-color: var(--accent-bright); background: var(--surface2); }
+  .opt .ds { font-size: 11.5px; color: var(--fg-dim); }
+  .banner { font-size: 11.5px; color: var(--fg-muted); background: var(--surface1); border: 1px dashed var(--border-accent); border-radius: 8px; padding: 6px 10px; }
+  .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--surface2); border: 1px solid var(--border-accent); padding: 8px 14px; border-radius: 9px; font-size: 12.5px; z-index: 20; }
+  @media (max-width: 900px) {
+    .sidebar, .list { display: none; }
+    .props { position: fixed; inset: 0; width: auto; background: var(--surface0); z-index: 5; }
+    .props.closed { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar" aria-label="Team Workflow 导航">
+    <div class="sb-title">Team Workflow</div>
+    <div class="sb-label">成员</div>
+    <button class="nav">团队<span class="count">7</span></button>
+    <button class="nav">编排<span class="count">7 节点</span></button>
+    <button class="nav" data-go="flows" id="navFlows">流程 <span class="new">新</span><span class="count">3</span></button>
+    <div class="sb-label">资源</div>
+    <button class="nav">技能库<span class="count">92</span></button>
+    <div class="sb-label">运行时</div>
+    <button class="nav" data-go="run" id="navRuns">需求<span class="count hot" id="todoCount">1</span></button>
+    <button class="nav">Bug</button>
+    <button class="nav">运行监控</button>
+    <button class="nav">设置</button>
+  </aside>
+
+  <div class="main">
+    <div class="topbar">
+      <div>
+        <div class="tb-title" id="tbTitle">流程</div>
+        <div class="tb-sub" id="tbSub">3 条流程 · 1 个运行中</div>
+      </div>
+      <div class="tb-actions" id="tbActions"></div>
+    </div>
+
+    <!-- 流程设计 -->
+    <div class="body-row" id="viewFlows">
+      <nav class="list" aria-label="流程列表">
+        <div class="sec">内置</div>
+        <div class="flow-item" data-flow="dev"><div class="nm">🔒 软件开发</div><div class="ds">项目负责人派发 · 剧本在编排页</div></div>
+        <div class="flow-item" data-flow="tpl"><div class="nm">需求变更流程 <span class="badge">模板</span></div><div class="ds">7 节点 · 2 个人工</div></div>
+        <div class="sec">本项目</div>
+        <div class="flow-item on" data-flow="change"><div class="nm">需求变更流程 <span class="badge accent">默认</span></div><div class="ds">7 节点 · 1 个运行中</div></div>
+        <div class="flow-item" data-flow="release"><div class="nm">发版检查 <span class="badge warn">草稿</span></div><div class="ds">3 节点 · 1 个错误</div></div>
+        <div style="display:flex;flex-direction:column;gap:6px;margin-top:12px">
+          <button class="btn sm">＋ 新建流程</button>
+          <button class="btn sm">从模板新建</button>
+        </div>
+      </nav>
+
+      <section class="center">
+        <div class="banner" id="devNote" hidden>软件开发流程由项目负责人按剧本派发，节点在运行时生成，不在这里编辑。剧本在「编排」页维护。<button class="btn sm ghost">去编排页</button></div>
+        <div class="canvas" id="canvas" aria-label="流程画布"><div class="world" id="world"></div></div>
+        <div class="statusbar" id="status"></div>
+      </section>
+
+      <aside class="props" id="props" aria-label="属性"></aside>
+    </div>
+
+    <!-- 运行详情 -->
+    <div class="body-row" id="viewRun" hidden>
+      <section class="center">
+        <div class="row" style="flex-wrap:wrap">
+          <b style="font-size:14px">登录页改版</b>
+          <span class="badge">需求变更流程</span>
+          <span class="badge warn"><span class="dot run"></span> 进行中</span>
+          <span class="mono">requirements/features/login-redesign</span>
+          <span style="flex:1"></span>
+          <button class="btn sm">暂停</button><button class="btn sm danger">中止</button>
+        </div>
+        <div class="card todo" id="todoCard">
+          <div class="row"><b>待我处理 · 1</b><span class="badge accent">人工节点</span><span style="flex:1"></span><span class="mono">已等待 12 分钟</span></div>
+          <div style="margin-top:6px"><b>UI/UX 确认</b> · 运行「登录页改版」</div>
+          <div class="note">核对设计稿是否覆盖 PRD 的全部功能编号，交互和状态是否完整。</div>
+          <div class="chips" style="margin-top:6px"><span class="chip">PRD.md</span><span class="chip">design/ui-spec.md</span><span class="chip">design/prototype.html</span></div>
+          <div class="row" style="margin-top:10px;justify-content:flex-end">
+            <button class="btn danger" data-open="reject">打回</button>
+            <button class="btn primary" data-act="done">完成</button>
+          </div>
+        </div>
+        <div class="canvas" style="height:310px"><div class="world" id="runWorld" style="height:300px"></div></div>
+        <div class="statusbar"><span><span class="dot ok"></span> 完成 3</span><span><span class="dot me"></span> 待我处理 1</span><span><span class="dot"></span> 未开始 3</span><span>排队 0</span><span>用量 46.2k token · $0.31</span></div>
+      </section>
+      <aside class="props" id="runProps">
+        <h3>UI/UX 设计</h3>
+        <div class="note">Agent · UI/UX（Jinyun-app · UI/UX）· 第 2 次（被打回 1 次）</div>
+        <div class="prop"><div class="k">汇报</div><div>设计稿与交互说明已完成，覆盖 F-1~F-6。</div></div>
+        <div class="prop"><div class="k">产物</div><div class="chips"><span class="chip">design/ui-spec.md</span><span class="chip">design/prototype.html</span></div></div>
+        <div class="prop"><div class="k">上次打回意见</div><div style="color:var(--warning)">缺少验证码倒计时的禁用态。</div></div>
+        <div class="prop"><div class="k">任务说明</div><div class="note">根据 PRD 出设计稿……</div></div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<div class="scrim" id="mNew" hidden>
+  <div class="modal" role="dialog" aria-label="新建需求">
+    <h2>新建需求</h2>
+    <div class="k" style="font-size:11px;color:var(--fg-dim)">选择流程</div>
+    <div class="opt" data-pick="dev"><b>软件开发</b><div class="ds">项目负责人派发：PRD → 设计 / 用例 / 接口 → 各端开发 → 测试与 bug 循环</div></div>
+    <div class="opt on" data-pick="change"><b>需求变更流程</b> <span class="badge accent">默认</span><div class="ds">登记 → 写 PRD → UI/UX 设计 → UI/UX 确认（人）→ 开发 → 验证 → 上线确认（人）</div></div>
+    <div class="opt" data-pick="release"><b>发版检查</b> <span class="badge warn">草稿，不能启动</span></div>
+    <input class="field" placeholder="需求标题" value="登录页改版" />
+    <textarea class="field" rows="3" placeholder="描述">验证码登录改成一页完成，加倒计时。</textarea>
+    <div class="k" style="font-size:11px;color:var(--fg-dim)">「开发」节点由谁做（启动时选择角色）</div>
+    <div class="chips"><span class="chip on">iOS 开发</span><span class="chip">Android 开发</span><span class="chip">后台开发</span><span class="chip">HarmonyOS <span class="warn">· 无成员</span></span></div>
+    <div class="row" style="justify-content:flex-end"><button class="btn ghost" data-close>取消</button><button class="btn primary" data-act="start">启动</button></div>
+  </div>
+</div>
+
+<div class="scrim" id="mReject" hidden>
+  <div class="modal" role="dialog" aria-label="打回">
+    <h2>打回「UI/UX 确认」：退回到哪一步？</h2>
+    <div class="opt" data-pick="prd"><b>写 PRD</b><div class="ds">需求成员重写 PRD；之后的 UI/UX 设计也会重做</div></div>
+    <div class="opt on" data-pick="design"><b>UI/UX 设计</b><div class="ds">UI/UX 成员按意见修改设计稿</div></div>
+    <textarea class="field" rows="3" placeholder="意见（会发给该步的执行者）">缺少验证码倒计时的禁用态，错误提示文案未定。</textarea>
+    <div class="note">本节点已被打回 1 次，上限 3 次；超过后运行转「需人工介入」。</div>
+    <div class="row" style="justify-content:flex-end"><button class="btn ghost" data-close>取消</button><button class="btn danger" data-act="reject">打回</button></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const W = 168, H = 76;
+
+const FLOWS = {
+  change: {
+    name: "需求变更流程",
+    nodes: [
+      { id: "intake", name: "登记需求", human: true, x: 16, y: 50, deps: [], approval: false, desc: "写清原话、提出人、期望；登记到 CHANGE_REQUESTS.md。" },
+      { id: "prd", name: "写 PRD", role: "需求", x: 210, y: 50, deps: ["intake"], approval: false, desc: "改 PRD 对应章节，版本号加 0.1，列出待确认问题。" },
+      { id: "design", name: "UI/UX 设计", role: "UI/UX", x: 404, y: 50, deps: ["prd"], approval: false, desc: "更新设计说明和可点击原型。" },
+      { id: "review", name: "UI/UX 确认", human: true, x: 598, y: 50, deps: ["design"], approval: true, rejectTo: ["prd", "design"], desc: "核对设计稿是否覆盖 PRD 的全部功能编号，交互和状态是否完整。" },
+      { id: "dev", name: "开发", role: "启动时选择角色", x: 16, y: 240, deps: ["review"], approval: false, desc: "只实现已确认的内容；跑 typecheck、test、audit。" },
+      { id: "verify", name: "验证", role: "测试", x: 210, y: 240, deps: ["dev"], approval: false, desc: "按 PRD 验收标准验证，提交 bug 清单。" },
+      { id: "ship", name: "上线确认", human: true, x: 404, y: 240, deps: ["verify"], approval: true, rejectTo: ["dev"], desc: "确认可以重载 / 发布；没有其它人在用 daemon。" },
+    ],
+  },
+  tpl: null, dev: null,
+  release: { name: "发版检查", nodes: [
+    { id: "pack", name: "打包", role: "后台开发", x: 16, y: 150, deps: [], desc: "" },
+    { id: "regress", name: "回归测试", role: "测试", x: 220, y: 150, deps: ["pack"], desc: "" },
+    { id: "approve", name: "发布审批", human: true, x: 424, y: 150, deps: ["regress"], approval: true, rejectTo: ["ghost"], err: "打回目标「ghost」不是上游节点", desc: "" },
+  ] },
+};
+FLOWS.tpl = FLOWS.change;
+let flowId = "change";
+let sel = "review";
+const RUN = { intake: "ok", prd: "ok", design: "ok", review: "me", dev: "", verify: "", ship: "" };
+const ST = { ok: ["ok", "完成"], me: ["me", "待我处理"], run: ["run", "进行中"], "": ["", "未开始"], bad: ["bad", "被打回"] };
+
+function toast(t) { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 2200); }
+
+function drawEdges(world, nodes, hot) {
+  for (const n of nodes) for (const d of n.deps) {
+    const up = nodes.find((x) => x.id === d); if (!up) continue;
+    const x1 = up.x + W, y1 = up.y + H / 2, x2 = n.x, y2 = n.y + H / 2;
+    const len = Math.hypot(x2 - x1, y2 - y1), ang = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI;
+    const e = document.createElement("div");
+    e.className = "edge" + (hot && (hot === n.id || hot === up.id) ? " hot" : "");
+    Object.assign(e.style, { left: x1 + "px", top: y1 - 1 + "px", width: len + "px", transform: `rotate(${ang}deg)` });
+    world.appendChild(e);
+    const dot = document.createElement("div"); dot.className = "end";
+    Object.assign(dot.style, { left: x1 - 4 + "px", top: y1 - 4 + "px" });
+    world.appendChild(dot);
+  }
+  const s = nodes.find((x) => x.id === hot);
+  if (s && s.rejectTo) for (const r of s.rejectTo) {
+    const t = nodes.find((x) => x.id === r); if (!t) continue;
+    const x1 = s.x + W / 2, y1 = s.y + H, x2 = t.x + W / 2, y2 = t.y + H;
+    const e = document.createElement("div"); e.className = "edge back";
+    Object.assign(e.style, { left: x2 + "px", top: y1 + 18 + "px", width: x1 - x2 + "px" });
+    world.appendChild(e);
+  }
+}
+
+/** Scale the world so the whole flow fits the canvas width (the plugin's canvas has the same "适应" zoom). */
+function fit(world, nodes) {
+  const width = Math.max(...nodes.map((n) => n.x + W)) + 24;
+  const avail = world.parentElement.clientWidth - 8;
+  const scale = Math.min(1, avail / width);
+  world.style.width = width + "px";
+  world.style.transform = `scale(${scale})`;
+}
+
+function renderFlow() {
+  const f = FLOWS[flowId];
+  $$(".flow-item").forEach((x) => x.classList.toggle("on", x.dataset.flow === flowId));
+  $("#devNote").hidden = flowId !== "dev";
+  const world = $("#world"); world.innerHTML = "";
+  if (!f) { $("#status").innerHTML = ""; $("#props").innerHTML = '<h3>软件开发</h3><div class="note">只读。由项目负责人按剧本派发。</div>'; return; }
+  drawEdges(world, f.nodes, sel);
+  fit(world, f.nodes);
+  for (const n of f.nodes) {
+    const el = document.createElement("button");
+    el.className = "node" + (n.human ? " human" : "") + (n.id === sel ? " sel" : "") + (n.err ? " err" : "");
+    el.style.left = n.x + "px"; el.style.top = n.y + "px"; el.style.textAlign = "left"; el.style.color = "inherit";
+    el.setAttribute("aria-label", `${n.name}，${n.human ? "人工" : "Agent：" + n.role}${n.approval ? "，需确认" : ""}`);
+    el.innerHTML = `<div class="t">${n.human ? "👤" : "🤖"} ${n.name}</div><div class="who">${n.human ? "人工" : n.role}</div>
+      <div class="tags">${n.approval ? '<span class="badge accent">需确认</span>' : ""}${n.rejectTo ? '<span class="badge">可打回</span>' : ""}</div>`;
+    el.onclick = () => { sel = n.id; renderFlow(); $("#props").classList.remove("closed"); };
+    world.appendChild(el);
+  }
+  const human = f.nodes.filter((n) => n.human).length;
+  const edges = f.nodes.reduce((a, n) => a + n.deps.length, 0);
+  const err = f.nodes.filter((n) => n.err).length;
+  $("#status").innerHTML = `<span><b>${f.nodes.length}</b> 节点</span><span><b>${edges}</b> 条依赖</span><span><b>${human}</b> 个人工节点</span>
+    ${err ? `<span class="badge danger">${err} 个错误</span>` : '<span class="badge ok">校验通过</span>'}<span style="margin-left:auto">点节点编辑 · 拖动调整位置 · 从节点右侧圆点连到下游</span>`;
+  renderProps(f);
+  $("#tbActions").innerHTML = flowId === "tpl" ? '<button class="btn primary">用此模板新建</button>' :
+    `<span class="badge ${err ? "danger" : "ok"}">${err ? err + " 个错误" : "校验通过"}</span><button class="btn">另存为模板</button><button class="btn primary">保存</button>`;
+}
+
+/** Every upstream node of n (only these are valid 打回 targets). */
+function ancestors(nodes, n) {
+  const out = [], todo = [...n.deps];
+  while (todo.length) {
+    const id = todo.shift();
+    const x = nodes.find((y) => y.id === id);
+    if (!x || out.includes(x)) continue;
+    out.push(x);
+    todo.push(...x.deps);
+  }
+  return out.sort((a, b) => nodes.indexOf(a) - nodes.indexOf(b));
+}
+
+function renderProps(f) {
+  const n = f.nodes.find((x) => x.id === sel);
+  const p = $("#props");
+  if (!n) {
+    p.innerHTML = `<h3>${f.name}</h3><div class="note">流程属性</div>
+      <div class="prop"><div class="k">名称</div><input class="field" value="${f.name}"></div>
+      <div class="prop"><div class="k">打回上限</div><input class="field" value="3"></div>
+      <div class="prop row"><span style="flex:1">设为项目默认流程（/wf start 不写流程名时使用）</span><button class="switch ${flowId === "change" ? "on" : ""}"></button></div>`;
+    return;
+  }
+  const ups = f.nodes.filter((x) => n.deps.includes(x.id) || (n.deps.length && f.nodes.find((y) => y.id === n.deps[0])?.deps.includes(x.id)));
+  p.innerHTML = `
+    <button class="btn sm ghost" data-close-props style="display:none">‹ 返回</button>
+    <h3>${n.name}</h3><div class="note">${n.human ? "人工节点" : "Agent 节点"} · 上游 ${n.deps.length} · 下游 ${f.nodes.filter((x) => x.deps.includes(n.id)).length}</div>
+    ${n.err ? `<div style="color:var(--danger);font-size:12px;margin-top:8px">${n.err}</div>` : ""}
+    <div class="prop"><div class="k">名称</div><input class="field" value="${n.name}"></div>
+    <div class="prop"><div class="k">执行者</div>
+      <div class="seg"><button class="${n.human ? "" : "on"}">Agent 角色</button><button class="${n.human ? "on" : ""}">人</button></div>
+      ${n.human ? '<input class="field" style="margin-top:6px" placeholder="谁来做（可选，仅显示）" value="夜空">' :
+        `<div class="chips" style="margin-top:6px">${["需求", "UI/UX", "测试", "后台开发", "iOS 开发", "启动时选择角色"].map((r) => `<span class="chip ${r === n.role ? "on" : ""}">${r}</span>`).join("")}<span class="chip">HarmonyOS <span class="warn">· 无成员</span></span></div>`}
+    </div>
+    <div class="prop"><div class="k">任务说明</div><textarea class="field" rows="3">${n.desc}</textarea></div>
+    <div class="prop"><div class="k">输入</div><div class="chips">${n.deps.map((d) => `<span class="chip on">↳ ${f.nodes.find((x) => x.id === d)?.name ?? d} 的产出</span>`).join("")}<span class="chip">＋ 路径</span></div></div>
+    <div class="prop"><div class="k">产出</div><div class="chips"><span class="chip">${n.id === "prd" ? "PRD.md" : n.id === "design" ? "design/" : n.id === "intake" ? "CHANGE_REQUESTS.md" : "—"}</span><span class="chip">＋ 路径</span></div></div>
+    <div class="prop"><div class="k">完成标准</div><input class="field" value="${n.human ? "确认无遗漏" : "产物在约定路径，自测通过"}"></div>
+    <div class="prop row"><span style="flex:1">完成后需要人工确认</span><button class="switch ${n.approval ? "on" : ""}" data-toggle></button></div>
+    <div class="prop"><div class="k">超时（分钟）</div><input class="field" value="${n.human ? "" : "30"}" placeholder="不限"></div>
+    ${n.approval ? `<div class="prop"><div class="k">可打回到</div><div class="chips">${ancestors(f.nodes, n).map((x) => `<span class="chip ${n.rejectTo?.includes(x.id) ? "on" : ""}">${x.name}</span>`).join("")}</div><div class="note">只能退回上游节点；退回点到本节点之间的节点会重置。</div></div>` : ""}
+    <div class="prop"><button class="btn danger sm">删除节点</button></div>`;
+  $$("[data-toggle]", p).forEach((b) => (b.onclick = () => b.classList.toggle("on")));
+}
+
+function renderRun() {
+  const f = FLOWS.change, world = $("#runWorld"); world.innerHTML = "";
+  const nodes = f.nodes.map((n) => ({ ...n, y: n.y - 30 }));
+  drawEdges(world, nodes, "design");
+  fit(world, nodes);
+  for (const n of nodes) {
+    const [cls, label] = ST[RUN[n.id]];
+    const el = document.createElement("button");
+    el.className = "node" + (n.human ? " human" : "") + (n.id === "design" ? " sel" : "");
+    el.style.left = n.x + "px"; el.style.top = n.y + "px"; el.style.textAlign = "left"; el.style.color = "inherit";
+    el.innerHTML = `<div class="t">${n.human ? "👤" : "🤖"} ${n.name}</div><div class="who">${n.human ? "人工" : n.id === "dev" ? "iOS 开发" : n.role}</div>
+      <div class="st"><span class="dot ${cls}"></span>${label}${n.id === "design" ? ' <span class="badge danger">打回 1</span>' : ""}</div>`;
+    world.appendChild(el);
+  }
+}
+
+function go(view) {
+  $("#viewFlows").hidden = view !== "flows";
+  $("#viewRun").hidden = view !== "run";
+  $("#navFlows").classList.toggle("on", view === "flows");
+  $("#navRuns").classList.toggle("on", view === "run");
+  $("#tbTitle").textContent = view === "flows" ? "流程" : "需求 · 登录页改版";
+  $("#tbSub").textContent = view === "flows" ? "3 条流程 · 1 个运行中" : "需求变更流程 · 第 4 / 7 步 · 待我处理 1";
+  if (view === "run") { $("#tbActions").innerHTML = '<button class="btn primary" data-open="new">新建需求</button>'; renderRun(); } else renderFlow();
+}
+
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-go],[data-flow],[data-open],[data-close],[data-act],[data-pick]");
+  if (!t) return;
+  if (t.dataset.go) go(t.dataset.go);
+  if (t.dataset.flow) { flowId = t.dataset.flow; sel = null; renderFlow(); }
+  if (t.dataset.open) $(t.dataset.open === "new" ? "#mNew" : "#mReject").hidden = false;
+  if (t.hasAttribute("data-close")) $$(".scrim").forEach((m) => (m.hidden = true));
+  if (t.dataset.pick) { $$(".opt", t.parentElement).forEach((o) => o.classList.toggle("on", o === t)); }
+  if (t.dataset.act === "start") { $("#mNew").hidden = true; toast("已启动「登录页改版」，登记需求已出现在待我处理"); go("run"); }
+  if (t.dataset.act === "done") { RUN.review = "ok"; RUN.dev = "run"; $("#todoCard").hidden = true; $("#todoCount").textContent = "0"; renderRun(); toast("已完成「UI/UX 确认」，开发已派给 iOS 开发"); }
+  if (t.dataset.act === "reject") { $("#mReject").hidden = true; RUN.review = ""; RUN.design = "run"; $("#todoCard").hidden = true; $("#todoCount").textContent = "0"; renderRun(); toast("已打回到「UI/UX 设计」，意见已发给 UI/UX 成员"); }
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") $$(".scrim").forEach((m) => (m.hidden = true)); });
+
+window.addEventListener("resize", () => (document.getElementById("viewRun").hidden ? renderFlow() : renderRun()));
+
+// Deep links: #flows #node #draft #template #dev #run #new #reject
+const h = location.hash.slice(1);
+if (h === "run" || h === "reject") { go("run"); if (h === "reject") $("#mReject").hidden = false; }
+else if (h === "new") { go("run"); $("#mNew").hidden = false; }
+else { if (h === "draft") flowId = "release"; if (h === "template") flowId = "tpl"; if (h === "dev") flowId = "dev"; if (h === "flows") sel = null; go("flows"); }
+</script>
+</body>
+</html>

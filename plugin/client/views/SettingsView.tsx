@@ -32,7 +32,7 @@ export function SettingsView({ theme, compact }: { theme: PluginTheme; compact: 
         <SettingsCard>
           <SettingsInput label="默认模型" hint="新建角色时使用的 provider/model" initialValue={values.defaultProvider} onChangeText={(t) => t.trim() && save({ defaultProvider: t.trim() })} />
           <SettingsInput label="默认循环上限" hint="新项目的修复 / 回归循环次数上限" initialValue={String(values.defaultMaxLoops)} onChangeText={(t) => number("defaultMaxLoops", t)} />
-          <SettingsInput label="阶段超时（分钟）" hint="超过该时间没有结束的阶段会提醒，不会自动中止" initialValue={String(values.stageTimeoutMin)} onChangeText={(t) => number("stageTimeoutMin", t)} />
+          <SettingsInput label="阶段超时（分钟）" hint="任务或阶段超过这么久没有汇报或进展时，在事件流里提醒（不会自动中止）" initialValue={String(values.stageTimeoutMin)} onChangeText={(t) => number("stageTimeoutMin", t)} />
           <SettingsSwitch label="PRD 需人工确认" hint="新项目的需求阶段默认设置为人工门禁" value={values.requirePrdApproval} onValueChange={(v) => save({ requirePrdApproval: v })} />
         </SettingsCard>
       </SettingsSection>

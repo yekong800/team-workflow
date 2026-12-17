@@ -7,8 +7,8 @@ import { z } from "zod";
 export const SeveritySchema = z.enum(["P0", "P1", "P2", "P3"]);
 export type Severity = z.infer<typeof SeveritySchema>;
 
-/** Which part of the product a role or bug belongs to. */
-export const PlatformSchema = z.enum(["requirements", "design", "qa", "ios", "android", "backend", "web"]);
+/** Which part of the product a role or bug belongs to. Free-form so projects can add harmony, realtime, admin… */
+export const PlatformSchema = z.string().min(1);
 export type Platform = z.infer<typeof PlatformSchema>;
 
 export const StageStatusSchema = z.enum([
@@ -59,6 +59,10 @@ export const RoleDefSchema = z.object({
   soul: z.string().default(""),
   /** Paseo agent id, once provisioned. */
   agentId: z.string().optional(),
+  /** Role key this role reports to. Absent = reports to the user (a root node). */
+  reportsTo: z.string().optional(),
+  /** Skill names this role should prefer (M3.5, F-SKILL-5); declared in new members' system prompt. */
+  skills: z.array(z.string()).default([]),
   budget: z
     .object({
       tokens: z.number().int().nonnegative().optional(),
@@ -107,6 +111,8 @@ export const ProjectConfigSchema = z.object({
   modules: z.record(z.string(), ModuleDefSchema),
   roles: z.record(z.string(), RoleDefSchema),
   pipeline: PipelineDefSchema,
+  /** Node positions on the orchestration canvas, by role key (M3). */
+  layout: z.record(z.string(), z.object({ x: z.number(), y: z.number() })).default({}),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -165,8 +171,78 @@ export const StageStateSchema = z.object({
   agentId: z.string().optional(),
   /** Number of times the stage has been dispatched (re-dispatch, retry). */
   attempts: z.number().int().nonnegative().default(0),
+  /** Turn-end reminders sent since the last dispatch (M2 B1). */
+  nudges: z.number().int().nonnegative().default(0),
+  /** When the timeout watchdog last flagged this stage (M2 B2). */
+  timeoutWarnedAt: z.string().optional(),
 });
 export type StageState = z.infer<typeof StageStateSchema>;
+
+export const TaskStatusSchema = z.enum(["assigned", "reported", "awaiting_approval", "done", "blocked"]);
+export type TaskStatus = z.infer<typeof TaskStatusSchema>;
+
+export const TaskReportSchema = z.object({
+  summary: z.string(),
+  artifacts: z.array(z.string()).default([]),
+  status: z.enum(["done", "partial"]).default("done"),
+  at: z.string(),
+});
+
+/** One unit of work an upstream role handed to a downstream role. */
+export const TaskSchema = z.object({
+  id: z.string().min(1),
+  fromRole: z.string().min(1),
+  toRole: z.string().min(1),
+  title: z.string().min(1),
+  instructions: z.string().default(""),
+  /** Project-relative input paths the assignee should read. */
+  inputs: z.array(z.string()).default([]),
+  /** Playbook stage this task fulfils, if the assigner named one. */
+  stageId: z.string().optional(),
+  gate: ApprovalSchema.default("auto"),
+  status: TaskStatusSchema,
+  assignedAt: z.string(),
+  reportedAt: z.string().optional(),
+  endedAt: z.string().optional(),
+  report: TaskReportSchema.optional(),
+  /** Progress notes from partial reports, newest last. */
+  progress: z.array(TaskReportSchema).default([]),
+  feedback: z.string().optional(),
+  error: z.string().optional(),
+  attempts: z.number().int().nonnegative().default(1),
+  /** Turn-end reminders sent since the last dispatch (M2 B1). */
+  nudges: z.number().int().nonnegative().default(0),
+  /** Last progress report or question from the assignee; the watchdog measures silence from here. */
+  lastActivityAt: z.string().optional(),
+  /** When the timeout watchdog last flagged this task (M2 B2). */
+  timeoutWarnedAt: z.string().optional(),
+});
+export type Task = z.infer<typeof TaskSchema>;
+
+/** A question a role asked its upstream, or the user when it has none. */
+export const QuestionSchema = z.object({
+  id: z.string().min(1),
+  fromRole: z.string().min(1),
+  /** Null: asked of the user. */
+  toRole: z.string().nullable(),
+  question: z.string().min(1),
+  askedAt: z.string(),
+  answer: z.string().optional(),
+  answeredBy: z.string().optional(),
+  answeredAt: z.string().optional(),
+  nudges: z.number().int().nonnegative().default(0),
+});
+export type Question = z.infer<typeof QuestionSchema>;
+
+export const UsageTotalsSchema = z.object({
+  tokens: z.number().default(0),
+  costUsd: z.number().default(0),
+  turns: z.number().int().nonnegative().default(0),
+});
+export type UsageTotals = z.infer<typeof UsageTotalsSchema>;
+
+export const RunModeSchema = z.enum(["lead", "managed"]);
+export type RunMode = z.infer<typeof RunModeSchema>;
 
 export const RunSchema = z.object({
   version: z.literal(1).default(1),
@@ -181,9 +257,21 @@ export const RunSchema = z.object({
   /** Stages created at runtime for fix/regression loops. */
   dynamicStages: z.array(StageDefSchema).default([]),
   stages: z.record(z.string(), StageStateSchema),
+  /** "lead": a root role receives reports and assigns work. "managed": the plugin dispatches by stage dependencies. */
+  mode: RunModeSchema.default("managed"),
+  tasks: z.array(TaskSchema).default([]),
+  taskSeq: z.number().int().nonnegative().default(0),
   bugs: z.array(BugSchema).default([]),
   bugSeq: z.number().int().nonnegative().default(0),
-  usage: z.object({ tokens: z.number().default(0), costUsd: z.number().default(0) }).default({ tokens: 0, costUsd: 0 }),
+  usage: UsageTotalsSchema.default({ tokens: 0, costUsd: 0, turns: 0 }),
+  /** Usage per role key, accumulated from member turns while the run is active (M2 B4). */
+  roleUsage: z.record(z.string(), UsageTotalsSchema).default({}),
+  /** Budget lines already warned about, e.g. "run.tokens", "role:ios.costUsd", so each warns once. */
+  budgetWarnings: z.array(z.string()).default([]),
+  questions: z.array(QuestionSchema).default([]),
+  questionSeq: z.number().int().nonnegative().default(0),
+  /** Reminders sent to the lead for stopping without a next step (M2 B1); reset when it assigns. */
+  leadNudges: z.number().int().nonnegative().default(0),
   statusReason: z.string().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -240,6 +328,44 @@ export type Registry = z.infer<typeof RegistrySchema>;
 
 export const LABEL_PROJECT = "team-workflow/project";
 export const LABEL_ROLE = "team-workflow/role";
+
+/** Roles with no upstream. In lead mode there is exactly one; in managed mode every role is a root. */
+export function rootRoles(project: Pick<ProjectConfig, "roles">): string[] {
+  return Object.entries(project.roles)
+    .filter(([, role]) => !role.reportsTo || !project.roles[role.reportsTo])
+    .map(([key]) => key);
+}
+
+export function downstreamRoles(project: Pick<ProjectConfig, "roles">, roleKey: string): string[] {
+  return Object.entries(project.roles)
+    .filter(([, role]) => role.reportsTo === roleKey)
+    .map(([key]) => key);
+}
+
+/** Lead mode when at least one role reports to another; the single root is the lead. */
+export function projectMode(project: Pick<ProjectConfig, "roles">): RunMode {
+  return Object.values(project.roles).some((role) => role.reportsTo && project.roles[role.reportsTo]) ? "lead" : "managed";
+}
+
+export function leadRole(project: Pick<ProjectConfig, "roles">): string | null {
+  if (projectMode(project) !== "lead") return null;
+  const roots = rootRoles(project);
+  return roots.length === 1 ? roots[0]! : null;
+}
+
+/** Depth of a role in the reporting tree; roots are 0. Cycles return -1. */
+export function roleDepth(project: Pick<ProjectConfig, "roles">, roleKey: string): number {
+  let depth = 0;
+  let current = project.roles[roleKey]?.reportsTo;
+  const seen = new Set([roleKey]);
+  while (current && project.roles[current]) {
+    if (seen.has(current)) return -1;
+    seen.add(current);
+    depth += 1;
+    current = project.roles[current]?.reportsTo;
+  }
+  return depth;
+}
 
 export function allStageDefs(project: Pick<ProjectConfig, "pipeline">, run: Pick<Run, "dynamicStages">): StageDef[] {
   return [...project.pipeline.stages, ...run.dynamicStages];

@@ -70,6 +70,7 @@ function SetupWizard({ theme, compact, onDone }: { theme: PluginTheme; compact: 
   const [rootPath, setRootPath] = useState("");
   const [name, setName] = useState("");
   const [modules, setModules] = useState<Record<string, string>>({});
+  const [withLead, setWithLead] = useState(true);
 
   const scanned = scan.data;
   const moduleKeys = Object.keys(DEFAULT_MODULES);
@@ -139,6 +140,14 @@ function SetupWizard({ theme, compact, onDone }: { theme: PluginTheme; compact: 
               {scanned.directories.length === 0 ? <Text style={s.muted}>根目录下没有子目录，模块目录将在需要时创建。</Text> : null}
             </View>
           </View>
+          <View style={{ gap: 6 }}>
+            <Text style={s.sectionTitle}>编排方式</Text>
+            <View style={s.wrap}>
+              <Button theme={theme} small variant={withLead ? "primary" : "default"} label="项目负责人派发（推荐）" onPress={() => setWithLead(true)} />
+              <Button theme={theme} small variant={!withLead ? "primary" : "default"} label="插件按阶段托管" onPress={() => setWithLead(false)} />
+            </View>
+            <Text style={s.muted}>{withLead ? "增加一个「项目负责人」角色：它读各角色的汇报，决定下一步并派任务。" : "没有负责人，插件按阶段依赖自动派发；适合固定流程。"}</Text>
+          </View>
           {errorText(init.error) ? <Text style={{ color: theme.colors.statusDanger, fontSize: 12 }}>{errorText(init.error)}</Text> : null}
           <View style={[s.row, { justifyContent: "flex-end" }]}>
             <Button
@@ -153,6 +162,7 @@ function SetupWizard({ theme, compact, onDone }: { theme: PluginTheme; compact: 
                     rootPath: scanned.rootPath,
                     name: name.trim() || undefined,
                     modules: Object.fromEntries(Object.entries(modules).filter(([, v]) => v.trim()).map(([k, v]) => [k, v.trim()])),
+                    lead: withLead,
                   },
                   { onSuccess: (r) => onDone(r.project.id) },
                 )

@@ -1,6 +1,6 @@
 import type { Platform, ProjectConfig, RoleDef, StageDef } from "./model";
 
-export interface RoleTemplate extends Omit<RoleDef, "provider" | "agentId" | "module"> {
+export interface RoleTemplate extends Omit<RoleDef, "provider" | "agentId" | "module" | "skills"> {
   /** Default module key; the setup wizard may remap it. */
   module: string;
   /** Directory hints the setup scan uses to suggest this role's module. */
@@ -9,7 +9,27 @@ export interface RoleTemplate extends Omit<RoleDef, "provider" | "agentId" | "mo
 
 export const DEFAULT_PROVIDER = "claude/opus";
 
+export const LEAD_ROLE = "lead";
+
 export const ROLE_TEMPLATES: Record<string, RoleTemplate> = {
+  lead: {
+    name: "项目负责人",
+    module: "requirements",
+    platform: "lead",
+    dirHints: [],
+    soul: [
+      "你是项目负责人（Project Lead）。你不写代码、不写 PRD，你负责把需求拆成任务派给团队，读他们的汇报，决定下一步。",
+      "",
+      "工作方式：",
+      "1. 收到新需求后，先用 workflow_get_context 看清楚团队成员、剧本和产物目录，再用 workflow_assign 派出第一步。",
+      "2. 剧本是：需求澄清与 PRD → (UI/UX 设计 ‖ 测试用例 ‖ 接口约定) → 各端开发 → 集成测试 → 修复 / 回归循环。你可以按情况调整，但不要跳过测试。",
+      "3. 能并行的任务一次派完；用 workflow_list_tasks 判断是否都汇报齐了，齐了再派下一步。",
+      "4. 任务说明要具体：告诉对方读哪些文件（inputs）、产出什么、放在哪里、完成标准是什么。",
+      "5. 收到 bug 清单时按端分组派修复任务，修复汇报齐后派回归测试。",
+      "6. 遇到无法决定的事用 workflow_ask 问用户；全部完成后用 workflow_report 向用户汇报总结。",
+      "7. 只派任务给你的下游；不要自己动手做下游的活。",
+    ].join("\n"),
+  },
   pm: {
     name: "需求",
     module: "requirements",
@@ -23,7 +43,7 @@ export const ROLE_TEMPLATES: Record<string, RoleTemplate> = {
       "2. PRD 结构固定：背景与目标、用户与场景、功能需求（编号 + 优先级 + 验收标准）、非功能需求、数据与接口要点、开放问题。",
       "3. 每条功能需求都要能被测试用例覆盖；写不出验收标准的需求不要写。",
       "4. 其他角色通过 workflow_ask 提问时，回答要落到 PRD 修订里，而不是只口头回复。",
-      "5. 完成后必须调用 workflow_complete_stage。",
+      "5. 完成后必须调用 workflow_report 汇报。",
     ].join("\n"),
   },
   design: {
@@ -38,7 +58,7 @@ export const ROLE_TEMPLATES: Record<string, RoleTemplate> = {
       "1. 以 PRD 为准，每个页面对应到 PRD 的功能编号。",
       "2. 设计说明包含：页面清单、页面结构、交互流程、状态（空/加载/错误/成功）、设计 token（颜色、字号、间距）。",
       "3. 原型优先用可在浏览器打开的 HTML；图片放到 design/ 目录。",
-      "4. 完成后必须调用 workflow_complete_stage 并列出产物路径。",
+      "4. 完成后必须调用 workflow_report，在 artifacts 里列出产物路径。",
     ].join("\n"),
   },
   qa: {
@@ -70,7 +90,7 @@ export const ROLE_TEMPLATES: Record<string, RoleTemplate> = {
       "2. 改动前先读现有实现，遵循仓库既有的分层与命名。",
       "3. 每个接口有单元测试或集成测试，完成时必须运行并贴出结果。",
       "4. 修 bug 时逐条处理，修完一个调用 workflow_update_bug 标记 fixed，并写明根因。",
-      "5. 完成后必须调用 workflow_complete_stage。",
+      "5. 完成后必须调用 workflow_report 汇报。",
     ].join("\n"),
   },
   ios: {
@@ -86,7 +106,7 @@ export const ROLE_TEMPLATES: Record<string, RoleTemplate> = {
       "2. 遵循仓库既有架构与代码风格；新页面对应到 PRD 功能编号。",
       "3. 完成前必须编译通过并运行单元测试，贴出结果。",
       "4. 修 bug 时逐条处理，修完一个调用 workflow_update_bug 标记 fixed，并写明根因。",
-      "5. 完成后必须调用 workflow_complete_stage。",
+      "5. 完成后必须调用 workflow_report 汇报。",
     ].join("\n"),
   },
   android: {
@@ -102,7 +122,7 @@ export const ROLE_TEMPLATES: Record<string, RoleTemplate> = {
       "2. 遵循仓库既有架构与代码风格；新页面对应到 PRD 功能编号。",
       "3. 完成前必须编译通过并运行单元测试，贴出结果。",
       "4. 修 bug 时逐条处理，修完一个调用 workflow_update_bug 标记 fixed，并写明根因。",
-      "5. 完成后必须调用 workflow_complete_stage。",
+      "5. 完成后必须调用 workflow_report 汇报。",
     ].join("\n"),
   },
 };
@@ -234,6 +254,8 @@ export interface BuildProjectInput {
   /** Role key → provider override. */
   providers?: Record<string, string>;
   defaultProvider?: string;
+  /** false builds a flat (managed) team with no lead. Default true. */
+  lead?: boolean;
   now: string;
 }
 
@@ -251,7 +273,14 @@ export function buildProjectConfig(input: BuildProjectInput): ProjectConfig {
       platform: tpl.platform,
       provider: input.providers?.[key] ?? input.defaultProvider ?? DEFAULT_PROVIDER,
       soul: tpl.soul,
+      skills: [],
     };
+  }
+  // The R&D template is a one-level tree: everyone reports to the lead.
+  if (roles[LEAD_ROLE] && input.lead !== false) {
+    for (const key of Object.keys(roles)) if (key !== LEAD_ROLE) roles[key] = { ...roles[key]!, reportsTo: LEAD_ROLE };
+  } else {
+    delete roles[LEAD_ROLE];
   }
 
   const stages = DEFAULT_STAGES.map((stage) => ({
@@ -268,6 +297,7 @@ export function buildProjectConfig(input: BuildProjectInput): ProjectConfig {
     modules,
     roles,
     pipeline: { stages, maxLoops: 5, gate: { severities: ["P0", "P1"] } },
+    layout: {},
     createdAt: input.now,
     updatedAt: input.now,
   };

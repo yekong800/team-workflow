@@ -51,7 +51,7 @@ export function createRun(
 ): Run {
   const stages: Run["stages"] = {};
   for (const stage of project.pipeline.stages) {
-    stages[stage.id] = { status: stage.enabled ? "pending" : "skipped", artifacts: [], attempts: 0 };
+    stages[stage.id] = { status: stage.enabled ? "pending" : "skipped", artifacts: [], attempts: 0, nudges: 0 };
   }
   return {
     version: 1,
@@ -64,9 +64,17 @@ export function createRun(
     loop: 0,
     dynamicStages: [],
     stages,
+    mode: "managed",
+    tasks: [],
+    taskSeq: 0,
     bugs: [],
     bugSeq: 0,
-    usage: { tokens: 0, costUsd: 0 },
+    usage: { tokens: 0, costUsd: 0, turns: 0 },
+    roleUsage: {},
+    budgetWarnings: [],
+    questions: [],
+    questionSeq: 0,
+    leadNudges: 0,
     createdAt: input.now,
     updatedAt: input.now,
   };
@@ -171,6 +179,8 @@ export function advance(project: ProjectConfig, run: Run, now: string): Transiti
       startedAt: now,
       endedAt: undefined,
       attempts: state.attempts + 1,
+      nudges: 0,
+      timeoutWarnedAt: undefined,
       error: undefined,
     });
     effects.push({ kind: "dispatch", stageId: def.id, role: def.role, feedback: state.feedback });
@@ -256,7 +266,7 @@ export function rejectStage(project: ProjectConfig, run: Run, input: { stageId: 
     throw new EngineError(`Stage ${input.stageId} is ${state.status}, expected awaiting_approval`);
   }
   const next = touch(
-    withStage(run, input.stageId, { status: "running", startedAt: input.now, endedAt: undefined, feedback: input.feedback, attempts: state.attempts + 1 }),
+    withStage(run, input.stageId, { status: "running", startedAt: input.now, endedAt: undefined, feedback: input.feedback, attempts: state.attempts + 1, nudges: 0, timeoutWarnedAt: undefined }),
     input.now,
   );
   return {
@@ -462,7 +472,7 @@ export function reportBugs(
   };
 
   const stages: Run["stages"] = { ...closed.stages };
-  for (const stage of [...fixStages, regress]) stages[stage.id] = { status: "pending", artifacts: [], attempts: 0 };
+  for (const stage of [...fixStages, regress]) stages[stage.id] = { status: "pending", artifacts: [], attempts: 0, nudges: 0 };
   const looped: Run = { ...closed, loop, dynamicStages: [...closed.dynamicStages, ...fixStages, regress], stages };
   events.push(event(looped, input.now, { level: "warn", type: "loop.started", message: `进入第 ${loop} 轮修复：${platforms.join(", ")}（${toFix.length} 条待修，${blocking.length} 条阻塞）${unassigned.length ? `；无人负责：${unassigned.join(", ")}` : ""}` }));
 

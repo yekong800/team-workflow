@@ -1,7 +1,11 @@
 import type { PluginTheme } from "@getpaseo/plugin";
+import { useSettings } from "@getpaseo/plugin/client";
+import { useState } from "react";
 import { Text, View } from "react-native";
+import { settings } from "../../shared/settings";
+import { formatTokens, formatUsd } from "../../shared/usage";
 import { allStageDefs, type EventLevel, type ProjectConfig, type Run } from "../../shared/model";
-import { Badge, Bar, Card, Dot, Empty, KeyValue, Section, formatDuration, formatTime, useBaseStyles, type Tone } from "../components";
+import { Badge, Bar, Button, Card, Dot, Empty, KeyValue, Section, formatDuration, formatTime, useBaseStyles, type Tone } from "../components";
 import { useEvents } from "../hooks";
 import { RUN_STATUS } from "./FeaturesView";
 import { STAGE_STATUS_LABEL, layers, stageTone } from "./PipelineView";
@@ -10,7 +14,8 @@ const LEVEL_TONE: Record<EventLevel, Tone> = { info: "muted", ok: "success", war
 
 export function MonitorView({ theme, compact, project, runs, run }: { theme: PluginTheme; compact: boolean; project: ProjectConfig; runs: Run[]; run: Run | null }) {
   const s = useBaseStyles(theme, compact);
-  const events = useEvents(project.id, run?.id ?? null);
+  const [eventLimit, setEventLimit] = useState(200);
+  const events = useEvents(project.id, run?.id ?? null, eventLimit);
   const history = runs.filter((r) => r.id !== run?.id);
 
   return (
@@ -30,10 +35,7 @@ export function MonitorView({ theme, compact, project, runs, run }: { theme: Plu
                 <KeyValue theme={theme} label="循环" value={`${run.loop} / ${project.pipeline.maxLoops}`} />
                 <Bar theme={theme} ratio={run.loop / project.pipeline.maxLoops} tone={run.loop >= project.pipeline.maxLoops ? "danger" : "accent"} />
               </View>
-              <View style={{ gap: 4 }}>
-                <KeyValue theme={theme} label="token（M2 接入）" value={run.usage.tokens ? String(run.usage.tokens) : "—"} />
-                <Bar theme={theme} ratio={0} />
-              </View>
+              <UsageBlock theme={theme} compact={compact} project={project} run={run} />
             </Card>
 
             <Section theme={theme} title="执行流">
@@ -60,7 +62,7 @@ export function MonitorView({ theme, compact, project, runs, run }: { theme: Plu
             <Section theme={theme} title="实时事件" trailing={<Badge theme={theme} label={String(events.data?.events.length ?? 0)} />}>
               <Card theme={theme} style={{ gap: 0, padding: 0 }}>
                 {events.data?.events.length === 0 ? <Empty theme={theme} text="暂无事件" /> : null}
-                {[...(events.data?.events ?? [])].reverse().slice(0, 80).map((e) => (
+                {[...(events.data?.events ?? [])].reverse().map((e) => (
                   <View key={e.seq} style={{ flexDirection: "row", gap: 8, paddingHorizontal: 10, paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: theme.colors.border }}>
                     <Text style={[s.mono, { width: 42 }]}>{formatTime(e.at).slice(6)}</Text>
                     <View style={{ paddingTop: 4 }}>
@@ -72,6 +74,11 @@ export function MonitorView({ theme, compact, project, runs, run }: { theme: Plu
                     </View>
                   </View>
                 ))}
+                {(events.data?.events.length ?? 0) >= eventLimit && eventLimit < 1000 ? (
+                  <View style={{ padding: 8, alignItems: "center" }}>
+                    <Button theme={theme} small variant="ghost" label="显示更早的事件" onPress={() => setEventLimit((n) => Math.min(1000, n + 200))} />
+                  </View>
+                ) : null}
               </Card>
             </Section>
           </View>
@@ -92,6 +99,37 @@ export function MonitorView({ theme, compact, project, runs, run }: { theme: Plu
           </View>
         ))}
       </Section>
+    </View>
+  );
+}
+
+/** Run usage against the settings budget, plus each role's share (M2 B4). */
+function UsageBlock({ theme, compact, project, run }: { theme: PluginTheme; compact: boolean; project: ProjectConfig; run: Run }) {
+  const s = useBaseStyles(theme, compact);
+  const state = useSettings(settings);
+  const limits = state.status === "ready" ? state.values : null;
+  const tokenLimit = limits?.budgetTokensPerRun ?? 0;
+  const costLimit = limits?.budgetCostUsdPerRun ?? 0;
+  const tone = (used: number, limit: number): Tone => (limit && used >= limit ? "danger" : limit && used >= limit * 0.8 ? "warning" : "accent");
+  const roles = Object.entries(run.roleUsage).sort(([, a], [, b]) => b.tokens - a.tokens);
+  return (
+    <View style={{ gap: 6 }}>
+      <KeyValue theme={theme} label="token" value={`${formatTokens(run.usage.tokens)}${tokenLimit ? ` / ${formatTokens(tokenLimit)}` : "（未设预算）"} · ${run.usage.turns} 个回合`} />
+      {tokenLimit ? <Bar theme={theme} ratio={Math.min(1, run.usage.tokens / tokenLimit)} tone={tone(run.usage.tokens, tokenLimit)} /> : null}
+      <KeyValue theme={theme} label="成本" value={`${formatUsd(run.usage.costUsd)}${costLimit ? ` / ${formatUsd(costLimit)}` : ""}`} />
+      {costLimit ? <Bar theme={theme} ratio={Math.min(1, run.usage.costUsd / costLimit)} tone={tone(run.usage.costUsd, costLimit)} /> : null}
+      {roles.length ? (
+        <View style={{ gap: 3, paddingTop: 4 }}>
+          {roles.map(([key, u]) => (
+            <View key={key} style={s.row}>
+              <Text style={[s.muted, { flex: 1 }]} numberOfLines={1}>{project.roles[key]?.name ?? key}</Text>
+              <Text style={s.mono}>{formatTokens(u.tokens)} · {formatUsd(u.costUsd)} · {u.turns} 回合</Text>
+            </View>
+          ))}
+        </View>
+      ) : (
+        <Text style={s.muted}>成员每结束一个回合，用量会累加到这里。预算在设置里配置。</Text>
+      )}
     </View>
   );
 }

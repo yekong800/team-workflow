@@ -36,7 +36,7 @@ describe("ProjectStore", () => {
     expect(await ProjectStore.isInitialized(root)).toBe(true);
     const loaded = await store.readProject();
     expect(loaded?.id).toBe("prj_store");
-    expect(Object.keys(loaded!.roles).sort()).toEqual(["android", "backend", "design", "ios", "pm", "qa"]);
+    expect(Object.keys(loaded!.roles).sort()).toEqual(["android", "backend", "design", "ios", "lead", "pm", "qa"]);
     expect(await readFile(path.join(root, ".team-workflow", ".gitignore"), "utf8")).toBe("runs/\nevents/\n");
   });
 
@@ -106,5 +106,38 @@ describe("writeJsonAtomic", () => {
     expect(JSON.parse(await readFile(file, "utf8"))).toEqual({ ok: true });
     const { readdir } = await import("node:fs/promises");
     expect(await readdir(path.dirname(file))).toEqual(["x.json"]);
+  });
+});
+
+describe("migrateProject", () => {
+  it("renames the old completion tool in role SOULs", async () => {
+    const { migrateProject } = await import("./store");
+    const { buildProjectConfig } = await import("../shared/pipeline-template");
+    const base = buildProjectConfig({ id: "p", name: "n", rootPath: "/r", modules: { requirements: "requirements" }, now: "2026-12-03T00:00:00.000Z" });
+    const old = { ...base, roles: { ...base.roles, pm: { ...base.roles.pm!, soul: "5. 完成后必须调用 workflow_complete_stage。" } } };
+    expect(migrateProject(old).roles.pm!.soul).toBe("5. 完成后必须调用 workflow_report。");
+    expect(migrateProject(base)).toBe(base);
+  });
+});
+
+describe("event paging", () => {
+  it("reads the newest events, pages back, and keeps seq continuous across store instances", async () => {
+    const { mkdtemp: mk, rm: remove } = await import("node:fs/promises");
+    const { ProjectStore } = await import("./store");
+    const dir = await mk(path.join(os.tmpdir(), "tw-events-"));
+    try {
+      const store = new ProjectStore(dir);
+      const ev = (n: number) => ({ at: "2026-12-03T00:00:00.000Z", runId: "r", level: "info" as const, type: "t", message: `m${n}` });
+      for (let i = 0; i < 5; i += 1) await store.appendEvents("r", [ev(i * 2), ev(i * 2 + 1)]);
+      const tail = await store.readEvents("r", { afterSeq: -1, limit: 3, tail: true });
+      expect(tail.map((e) => e.seq)).toEqual([7, 8, 9]);
+      expect((await store.readEvents("r", { afterSeq: -1, limit: 2, tail: true, beforeSeq: 7 })).map((e) => e.seq)).toEqual([5, 6]);
+      expect((await store.readEvents("r", { afterSeq: 8, limit: 10 })).map((e) => e.seq)).toEqual([9]);
+      // A fresh store (plugin reload) continues from the file's last seq.
+      const again = await new ProjectStore(dir).appendEvents("r", [ev(10)]);
+      expect(again[0]!.seq).toBe(10);
+    } finally {
+      await remove(dir, { recursive: true, force: true });
+    }
   });
 });

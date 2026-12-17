@@ -7,24 +7,28 @@ import { useProject, useProjects, useRuns } from "../hooks";
 import { BugsView } from "../views/BugsView";
 import { FeaturesView } from "../views/FeaturesView";
 import { MonitorView } from "../views/MonitorView";
+import { OrchestrateView } from "../views/OrchestrateView";
 import { PipelineView } from "../views/PipelineView";
 import { ProjectsView } from "../views/ProjectsView";
 import { SettingsView } from "../views/SettingsView";
+import { SkillsView } from "../views/SkillsView";
 import { TeamView } from "../views/TeamView";
 
-type ViewId = "projects" | "team" | "pipeline" | "features" | "bugs" | "monitor" | "settings";
+type ViewId = "projects" | "team" | "orchestrate" | "pipeline" | "skills" | "features" | "bugs" | "monitor" | "settings";
 
 const NAV: { id: ViewId; label: string; icon: string; group: string }[] = [
   { id: "projects", label: "项目", icon: "FolderKanban", group: "工作区" },
   { id: "team", label: "团队", icon: "Users", group: "成员" },
+  { id: "orchestrate", label: "编排", icon: "Network", group: "成员" },
   { id: "pipeline", label: "流水线", icon: "Workflow", group: "成员" },
+  { id: "skills", label: "技能库", icon: "Sparkles", group: "资源" },
   { id: "features", label: "需求", icon: "ListChecks", group: "运行时" },
   { id: "bugs", label: "Bug", icon: "Bug", group: "运行时" },
   { id: "monitor", label: "运行监控", icon: "Activity", group: "运行时" },
   { id: "settings", label: "设置", icon: "Settings", group: "运行时" },
 ];
 
-export function MainScreen({ theme, layout, params }: PluginScreenProps) {
+export function MainScreen({ theme, layout, params, navigation }: PluginScreenProps) {
   const compact = layout.compact;
   const s = useBaseStyles(theme, compact);
   const initialView = typeof params.view === "string" ? (params.view as ViewId) : "projects";
@@ -53,6 +57,10 @@ export function MainScreen({ theme, layout, params }: PluginScreenProps) {
         return `${projects.data?.projects.length ?? 0} 个项目`;
       case "team":
         return config ? `${Object.keys(config.roles).length} 个角色 · ${busy} 个正在工作` : "";
+      case "skills":
+        return "本机与项目技能 · 成员会话加载情况";
+      case "orchestrate":
+        return config ? `${Object.keys(config.roles).length} 个节点 · ${Object.values(config.roles).filter((r) => r.reportsTo && config.roles[r.reportsTo]).length} 条汇报线` : "";
       case "pipeline":
         return config ? `${config.pipeline.stages.filter((st) => st.enabled).length} 个阶段 · 循环上限 ${config.pipeline.maxLoops}` : "";
       case "features":
@@ -73,14 +81,18 @@ export function MainScreen({ theme, layout, params }: PluginScreenProps) {
     if (view === "settings") return <SettingsView theme={theme} compact={compact} />;
     if (!projectId) return <Empty theme={theme} text="先在「项目」里添加一个项目" />;
     if (project.isLoading) return <Empty theme={theme} text="加载项目…" />;
-    if (!config) return <Empty theme={theme} text="该项目的 .team-workflow/project.json 不存在或已损坏，请在「项目」里重新初始化。" />;
+    if (!config) return <Empty theme={theme} text={project.data?.error ?? "该项目的 .team-workflow/project.json 不存在，请在「项目」里重新初始化。"} />;
     switch (view) {
       case "team":
-        return <TeamView theme={theme} compact={compact} project={config} runs={runList} />;
+        return <TeamView theme={theme} compact={compact} project={config} runs={runList} navigation={navigation} />;
+      case "skills":
+        return <SkillsView theme={theme} compact={compact} project={config} />;
+      case "orchestrate":
+        return <OrchestrateView theme={theme} compact={compact} project={config} runs={runList} />;
       case "pipeline":
         return <PipelineView theme={theme} compact={compact} project={config} run={activeRun} />;
       case "features":
-        return <FeaturesView theme={theme} compact={compact} project={config} runs={runList} selectedRunId={runId} onSelectRun={setRunId} />;
+        return <FeaturesView theme={theme} compact={compact} project={config} runs={runList} selectedRunId={runId} onSelectRun={setRunId} onGoTeam={() => setView("team")} />;
       case "bugs":
         return <BugsView theme={theme} compact={compact} project={config} run={activeRun} />;
       case "monitor":
