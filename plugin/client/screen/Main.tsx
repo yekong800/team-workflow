@@ -13,8 +13,9 @@ import { ProjectsView } from "../views/ProjectsView";
 import { SettingsView } from "../views/SettingsView";
 import { SkillsView } from "../views/SkillsView";
 import { TeamView } from "../views/TeamView";
+import { VersionChip, VersionView } from "../version";
 
-type ViewId = "projects" | "team" | "orchestrate" | "pipeline" | "skills" | "features" | "bugs" | "monitor" | "settings";
+type ViewId = "projects" | "team" | "orchestrate" | "pipeline" | "skills" | "features" | "bugs" | "monitor" | "settings" | "version";
 
 const NAV: { id: ViewId; label: string; icon: string; group: string }[] = [
   { id: "projects", label: "项目", icon: "FolderKanban", group: "工作区" },
@@ -33,6 +34,7 @@ export function MainScreen({ theme, layout, params, navigation }: PluginScreenPr
   const s = useBaseStyles(theme, compact);
   const initialView = typeof params.view === "string" ? (params.view as ViewId) : "projects";
   const [view, setView] = useState<ViewId>(NAV.some((n) => n.id === initialView) ? initialView : "projects");
+  const [backTo, setBackTo] = useState<ViewId>("projects");
   const [projectId, setProjectId] = useState<string | null>(typeof params.projectId === "string" ? params.projectId : null);
   const [runId, setRunId] = useState<string | null>(null);
 
@@ -69,16 +71,19 @@ export function MainScreen({ theme, layout, params, navigation }: PluginScreenPr
         return activeRun ? `${activeRun.bugs.filter((b) => b.status === "open" || b.status === "reopened").length} 条待修` : "";
       case "monitor":
         return activeRun ? `「${activeRun.title}」· 第 ${activeRun.loop} 轮` : "暂无运行";
+      case "version":
+        return "当前版本 · 新版本检查 · 在线更新";
       default:
         return "运行时默认值 · 预算 · 存储";
     }
   }, [view, projects.data, config, busy, runList, activeRun]);
 
-  const needsProject = view !== "projects" && view !== "settings";
+  const needsProject = view !== "projects" && view !== "settings" && view !== "version";
 
   const body = (() => {
     if (view === "projects") return <ProjectsView theme={theme} compact={compact} selectedId={projectId} onSelect={(id) => { setProjectId(id); setView("team"); }} />;
     if (view === "settings") return <SettingsView theme={theme} compact={compact} />;
+    if (view === "version") return <VersionView theme={theme} compact={compact} onBack={() => setView(backTo)} />;
     if (!projectId) return <Empty theme={theme} text="先在「项目」里添加一个项目" />;
     if (project.isLoading) return <Empty theme={theme} text="加载项目…" />;
     if (!config) return <Empty theme={theme} text={project.data?.error ?? "该项目的 .team-workflow/project.json 不存在，请在「项目」里重新初始化。"} />;
@@ -131,11 +136,19 @@ export function MainScreen({ theme, layout, params, navigation }: PluginScreenPr
       <View style={{ flex: 1, minWidth: 0 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: compact ? 12 : 20, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: theme.colors.border }}>
           <View style={{ flex: 1 }}>
-            <Text style={s.title}>{NAV.find((n) => n.id === view)?.label}</Text>
+            <Text style={s.title}>{view === "version" ? "版本与更新" : NAV.find((n) => n.id === view)?.label}</Text>
             <Text style={s.subtitle}>{subtitle}</Text>
           </View>
           {needsProject && config ? <Badge theme={theme} label={config.name} tone="accent" /> : null}
           {needsProject && activeRun && (view === "bugs" || view === "monitor" || view === "pipeline") ? <Badge theme={theme} label={activeRun.title} /> : null}
+          <VersionChip
+            theme={theme}
+            active={view === "version"}
+            onPress={() => {
+              if (view !== "version") setBackTo(view);
+              setView("version");
+            }}
+          />
         </View>
         <ScrollView style={{ flex: 1 }}>{body}</ScrollView>
       </View>

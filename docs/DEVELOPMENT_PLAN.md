@@ -585,3 +585,11 @@ M1 的「创建团队」按钮因此取消：组建团队就是在团队视图�
 - git：仓库早已存在（`b1e7d88 Initial commit`，远端为 Codeup）。本轮改动未提交，等用户决定。
 - 测试 173 个通过；typecheck、DOM 审计、客户端与服务端打包检查通过。
 - 待用户执行：桌面端走查（团队、编排、技能库、面板、卡片、`/wf`）；M1 实测清单；`node plugin/scripts/demo-run.mjs` 完整跑一次（耗 token）。
+
+### 2026-12-16 · CR-003 版本检查与在线更新
+
+- 服务端 `server/version.ts` + `shared/version.ts`：当前版本读 `plugin/package.json`；检查 GitHub `yekong800/team-workflow` 的 `vX.Y.Z` tag（先 `git ls-remote --tags`，失败或没有 tag 再查 GitHub API）；启动 30 秒后、每 6 小时自动检查，手动 `refresh` 立即查；更新说明从发布 tag 的 `CHANGELOG.md` 截取当前版本之后的章节。安装来源取 `paseo plugin ls --json`（git 且 remote 指向发布仓库才可在线更新；本地目录、其它来源、找不到 paseo 时给出原因）。确认后把 `update.json` 写到 `~/.paseo/plugin-data/team-workflow/`，后台执行守护进程自带的 `paseo plugin update team-workflow --ref <tag> --json`；重启后按运行版本判定成功，退出码非 0 或 15 分钟超时判失败并附 `update.log` 最后几行。新增 RPC `version.state` / `version.update`。
+- 界面 `client/version.tsx`：`VersionChip` 放在主界面顶栏右侧（平时 `v0.1.0`，有新版本高亮 `新版本 vX.Y.Z`，更新中 `更新中 → vX.Y.Z`）；`VersionView` 为「版本与更新」页（不在左侧导航，标题栏显示页面名，页内「返回」回上一个视图），有当前版本卡、检查更新、提示条、更新说明、二次确认（共用 daemon 影响说明）、更新中 3 秒轮询、24 小时内保留结果。
+- 发布配套：根目录新增 `CHANGELOG.md`（v0.1.0 起）；`CLAUDE.md` 记下发版约定（打 tag `vX.Y.Z` 并推送 main 和 tag）。`docs/ui-version-update.md`、`docs/ui-prototype.html#version`、PRD 1.1 第 4.8 节同步。
+- 测试 187 个通过（新增 `server/version.test.ts` 14 个）；typecheck、DOM 审计、客户端与服务端 esbuild 打包检查通过。
+- 上线：待重载（本机目前是本地目录安装，界面能看到新版本但不会在线更新；仓库还没有 tag，要先打 tag 版本检查才有结果）。

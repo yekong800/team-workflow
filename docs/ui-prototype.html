@@ -209,6 +209,34 @@
     color: var(--fg-dim); font-weight: 600; margin: 0 0 10px;
   }
 
+
+  /* ---------- version ---------- */
+  .ver-chip {
+    height: 26px; padding: 0 10px; border-radius: 13px;
+    border: 1px solid var(--border); background: var(--surface1);
+    color: var(--fg-muted); font-size: 12px;
+    display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  }
+  .ver-chip:hover { background: var(--surface2); }
+  .ver-chip.fresh { background: var(--accent); border-color: var(--accent); color: #eaf6ef; font-weight: 500; }
+  .ver-chip.fresh:hover { background: #278a56; }
+  .ver-card { background: var(--surface1); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+  .ver-card .head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .ver-card .ver { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .ver-card .meta { font-size: 11.5px; color: var(--fg-muted); }
+  .ver-card .notes { font-size: 12.5px; line-height: 1.65; color: var(--fg); white-space: pre-wrap; }
+  .notice { border-radius: 9px; padding: 10px 12px; font-size: 12px; line-height: 1.55; border: 1px solid var(--border); background: var(--surface1); }
+  .notice.info { border-color: #2c4c63; background: #16232c; color: #a9cfe6; }
+  .notice.success { border-color: #2c5a44; background: #1b2a23; color: #a6d7ba; }
+  .notice.warning { border-color: #4a3f2c; background: #262117; color: #d9c08f; }
+  .notice.danger { border-color: #4a312e; background: #261a19; color: #e0a49e; }
+  .ver-page { max-width: 720px; display: flex; flex-direction: column; gap: 12px; }
+  .ver-head { display: flex; align-items: center; gap: 8px; }
+  .ver-head .t { font-size: 14px; font-weight: 600; }
+  .ver-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .ver-demo { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 2px; }
+  .ver-demo label { font-size: 11px; color: var(--fg-dim); align-self: center; margin-right: 2px; }
+
   /* ---------- team ---------- */
   .filters { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
   .filters .spacer { flex: 1; }
@@ -530,6 +558,8 @@
   <symbol id="i-zoom-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M8 11h6M20 20l-3.5-3.5"/></symbol>
   <symbol id="i-layout" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18M3 12h9"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 15H6L5 6"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 21h16"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></symbol>
   <symbol id="i-book" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v18H6.5A2.5 2.5 0 0 0 4 22z"/><path d="M4 17.5h16"/></symbol>
@@ -599,6 +629,7 @@
       <section class="view" id="view-skills"></section>
       <section class="view" id="view-runs"></section>
       <section class="view" id="view-settings"></section>
+      <section class="view" id="view-version"></section>
     </div>
   </div>
 
@@ -778,7 +809,8 @@ function viewMeta() {
     org: { title: "编排", sub: `内容团队模板 · ${NODES.length} 节点 · 深度 ${maxDepth()}/5` },
     skills: { title: "技能库", sub: `${SKILLS.length} 个技能 · ${onCount} 已启用 · ${orphan} 个未被使用` },
     runs: { title: "运行监控", sub: "2 个任务进行中 · 今日 14 次运行" },
-    settings: { title: "设置", sub: "运行时默认值 · 预算 · 安全边界" }
+    settings: { title: "设置", sub: "运行时默认值 · 预算 · 安全边界" },
+    version: { title: "版本与更新", sub: "当前版本 · 新版本检查 · 在线更新" }
   };
 }
 
@@ -809,7 +841,13 @@ function renderTopbar() {
       <div class="seg"><button class="on">今日</button><button>7 天</button><button>全部</button></div>
       <button class="btn">${icon("i-download", 13)}导出 trace</button>`;
   }
+  const ver = versionDemo();
+  const chipLabel = ver.state === "running" ? `更新中 → ${ver.latest}` : ver.updateAvailable ? `新版本 ${ver.latest}` : `v${ver.current}`;
+  actions += `<button class="ver-chip${ver.updateAvailable && ver.state !== "running" ? " fresh" : ""}" data-act="open-version" title="版本与更新">${ver.state === "running" ? icon("i-refresh", 12) : ""}${chipLabel}</button>`;
   $("#tbActions").innerHTML = actions;
+
+  const vc = $("[data-act='open-version']", $("#tbActions"));
+  if (vc) vc.addEventListener("click", () => setView("version"));
 
   const ts = $("#teamSearch");
   if (ts) ts.addEventListener("input", (e) => { state.search = e.target.value; renderTeam(); });
@@ -1603,6 +1641,108 @@ budget:
   }
 }
 
+
+/* ------------------------------------------------------------------ *
+ * 版本与更新（CR-003）
+ * ------------------------------------------------------------------ */
+const VERSION_DEMO = {
+  /* 默认演示"有新版本、可从 GitHub 更新"；可切到本地目录安装 / 已是最新 */
+  mode: "update",
+  step: "idle", // idle | confirm | running | done
+  checkedAt: Date.now() - 2 * 60_000
+};
+
+function versionDemo() {
+  const current = "0.1.0";
+  const latest = "0.2.0";
+  if (VERSION_DEMO.mode === "latest") return { current, latest: "v" + current, updateAvailable: false, canUpdate: true, state: "idle", install: { kind: "git", source: "git@github.com:yekong800/team-workflow.git", revision: "3b3ac23" } };
+  const running = VERSION_DEMO.step === "running";
+  const done = VERSION_DEMO.step === "done";
+  return {
+    current: done ? latest : current,
+    latest: "v" + latest,
+    updateAvailable: !done,
+    canUpdate: VERSION_DEMO.mode === "update",
+    state: running ? "running" : done ? "done" : "idle",
+    install: VERSION_DEMO.mode === "directory" ? { kind: "directory", source: "/Users/guest2/workspace/yekong/team-workflow/plugin" } : { kind: "git", source: "git@github.com:yekong800/team-workflow.git", revision: "3b3ac23" }
+  };
+}
+
+function renderVersion() {
+  const v = versionDemo();
+  const ago = Math.max(1, Math.round((Date.now() - VERSION_DEMO.checkedAt) / 60_000));
+  const source = v.install.kind === "git" ? "GitHub 发布" : "本地目录（开发）";
+  const latestShown = v.install.kind === "git" ? "v0.2.0" : "v0.2.0";
+  const demo = `
+    <div class="ver-demo">
+      <label>原型演示：</label>
+      <div class="seg">
+        <button class="${VERSION_DEMO.mode === "update" ? "on" : ""}" data-vmode="update">有新版本（GitHub 安装）</button>
+        <button class="${VERSION_DEMO.mode === "directory" ? "on" : ""}" data-vmode="directory">本地目录安装</button>
+        <button class="${VERSION_DEMO.mode === "latest" ? "on" : ""}" data-vmode="latest">已是最新</button>
+      </div>
+    </div>`;
+  let body = "";
+  if (v.state === "running") {
+    body += `<div class="notice info">正在更新到 ${v.latest}：Paseo 正在下载并安装依赖，约 1–2 分钟。完成后 team-workflow 会自动重启，期间不派发、不监控运行。</div>`;
+  } else if (v.state === "done") {
+    body += `<div class="notice success">已从 v0.1.0 更新到 v0.2.0。界面没有变化的话，重新加载 App。</div>`;
+  }
+  if (v.updateAvailable && v.state !== "running") {
+    let action;
+    if (!v.canUpdate) {
+      action = `<div class="notice warning">team-workflow 是从本地目录加载的（${v.install.source}），属于开发安装，不能在线更新。要从 GitHub 安装后才能在线更新。</div>`;
+    } else if (VERSION_DEMO.step === "confirm") {
+      action = `
+        <div class="notice warning">更新会影响这台电脑上所有使用 team-workflow 的人：插件重启约 1–2 分钟，期间不派发、不监控运行；已打开的会话会在下次空闲时重新打开。项目配置、成员绑定、运行状态和事件都保留。</div>
+        <div class="ver-actions">
+          <button class="btn primary" data-vact="confirm">确认更新到 ${v.latest}</button>
+          <button class="btn" data-vact="cancel">取消</button>
+        </div>`;
+    } else {
+      action = `<div class="ver-actions"><button class="btn primary" data-vact="ask">${icon("i-download", 13)}更新到 ${v.latest}</button></div>`;
+    }
+    body += `
+      <div class="ver-card">
+        <div class="head"><div class="t" style="font-size:13px;font-weight:600">新版本 ${v.latest}</div></div>
+        <div class="notes">Team Workflow 0.2.0：团队管理、流程健壮性、编排画布、技能库、Paseo 原生集成。</div>
+        ${action}
+      </div>`;
+  } else if (!v.updateAvailable) {
+    body += `<div class="notice success">已是最新版本（${v.latest}）。每 6 小时自动检查一次。</div>`;
+  }
+  $("#view-version").innerHTML = `
+    <div class="ver-page">
+      <div class="ver-head">
+        <button class="btn" data-vact="back">${icon("i-back", 13)}返回</button>
+        <div class="t">版本与更新</div>
+      </div>
+      ${demo}
+      <div class="ver-card">
+        <div class="head">
+          <div class="t" style="font-size:12px;font-weight:600">当前版本</div>
+          <button class="btn" data-vact="check">${icon("i-refresh", 13)}检查更新</button>
+        </div>
+        <div class="ver">v${v.current}</div>
+        <div class="meta">安装来源：${source}${v.install.revision ? " · 提交 " + v.install.revision.slice(0, 7) : ""}</div>
+        <div class="meta">最新发布：${latestShown} · ${ago} 分钟前检查</div>
+      </div>
+      ${body}
+    </div>`;
+  $$("[data-vmode]").forEach((b) => b.addEventListener("click", () => { VERSION_DEMO.mode = b.dataset.vmode; VERSION_DEMO.step = "idle"; renderTopbar(); renderVersion(); }));
+  $$("[data-vact]").forEach((b) => b.addEventListener("click", () => {
+    const a = b.dataset.vact;
+    if (a === "back") return setView("team");
+    if (a === "check") { VERSION_DEMO.checkedAt = Date.now(); return renderVersion(); }
+    if (a === "ask") { VERSION_DEMO.step = "confirm"; return renderVersion(); }
+    if (a === "cancel") { VERSION_DEMO.step = "idle"; return renderVersion(); }
+    if (a === "confirm") {
+      VERSION_DEMO.step = "running"; renderTopbar(); renderVersion();
+      setTimeout(() => { if (VERSION_DEMO.step === "running") { VERSION_DEMO.step = "done"; renderTopbar(); renderVersion(); } }, 1400);
+    }
+  }));
+}
+
 /* ------------------------------------------------------------------ *
  * 路由
  * ------------------------------------------------------------------ */
@@ -1618,6 +1758,7 @@ function setView(v) {
   if (v === "skills") renderSkills();
   if (v === "runs") renderRuns();
   if (v === "settings") renderSettings();
+  if (v === "version") renderVersion();
   const nA = $("#navAgents"), nN = $("#navNodes"), nS = $("#navSkills");
   if (nA) nA.textContent = AGENTS.length;
   if (nN) nN.textContent = NODES.length + " 节点";
@@ -1636,7 +1777,7 @@ window.addEventListener("resize", () => {
 
 /* 支持 #team / #org / #skills / #runs / #settings 直达，便于评审时截图对照 */
 const initialView = (location.hash || "").replace("#", "");
-setView(["team", "org", "skills", "runs", "settings"].includes(initialView) ? initialView : "team");
+setView(["team", "org", "skills", "runs", "settings", "version"].includes(initialView) ? initialView : "team");
 </script>
 </body>
 </html>

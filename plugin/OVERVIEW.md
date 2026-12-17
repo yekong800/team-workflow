@@ -18,6 +18,10 @@ Team Workflow 把一个多端产品的研发流程做成在 Paseo 里可启动�
 
 状态在项目目录的 `.team-workflow/`（project.json、templates/ 可以提交到 git；runs/ 和 events/ 默认被忽略），产物在 `requirements/features/<slug>/`。daemon 或插件重启后运行状态不丢失，插件启动时会检查在办任务的成员是否还在。
 
+## 版本与更新
+
+顶栏右侧显示当前版本（`v0.1.0`），有新版本时高亮「新版本 vX.Y.Z」。点开「版本与更新」查看当前版本、安装来源、最新 GitHub 发布（tag `vX.Y.Z`）和更新说明（tag 里的 `CHANGELOG.md`）。从 GitHub 发布仓库安装的副本可以确认后在线更新，插件重启后生效，项目、成员绑定和运行状态保留；本地目录安装只提示新版本和原因。
+
 ## 设置
 
 新角色默认模型、修复循环上限、超时分钟数、每次运行的 token 与成本预算、超预算是否暂停、PRD 是否需要人工确认、运行状态是否加入 `.gitignore`。

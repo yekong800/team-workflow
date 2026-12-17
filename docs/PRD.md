@@ -1,6 +1,6 @@
 # Team Workflow · Paseo 插件 PRD
 
-版本 1.0（草案，待确认）· 2026-12-04 · 作者 yekong
+版本 1.1 · 2026-12-16 · 作者 yekong（1.0 草案第 4.7 节待确认；1.1 新增 4.8 版本检查与在线更新，见 CR-003）
 
 配套文档：`ui-prototype.html`（界面原型）、`ui-agent-management.md` + `ui-agents-prototype.html`（Agent 管理设计说明与原型）、`DEVELOPMENT_PLAN.md`（开发计划）
 
@@ -358,6 +358,28 @@ interface WorkNode { id: string; name: string;
 // Task 增加 status "queued"
 ```
 
+### 4.8 版本检查与在线更新（CR-003）
+
+仓库在 GitHub `yekong800/team-workflow`，以 `vX.Y.Z` tag 作为发布版本。
+
+| 编号 | 需求 | 优先级 |
+| --- | --- | --- |
+| F-UPD-1 | 当前版本：读插件 `package.json` 的 `version`，界面显示 `vX.Y.Z`；安装来源取 `paseo plugin ls --json`（git：GitHub 发布 / directory：本地目录（开发） / npm / 未知），有提交号时显示前 7 位。 | P0 |
+| F-UPD-2 | 检查新版本：先 `git ls-remote --tags https://github.com/yekong800/team-workflow.git`，失败或没有 `vX.Y.Z` tag 时再用 GitHub API `/repos/yekong800/team-workflow/tags`；取语义版本最大的 tag 作为最新发布。启动 30 秒后检查一次，之后每 6 小时自动检查；「检查更新」立即刷新。连不上 GitHub 时给出原因，保留上次结果。 | P0 |
+| F-UPD-3 | 更新说明：有新版本时取发布 tag 里的 `CHANGELOG.md`，列出当前版本之后到最新版本的章节；没有说明时写「这个版本没有附更新说明」。 | P0 |
+| F-UPD-4 | 顶栏版本胶囊：主界面顶栏右侧常驻；平时显示 `vX.Y.Z`，有新版本时高亮显示 `新版本 vX.Y.Z`，更新中显示 `更新中 → vX.Y.Z` 并带进度指示；窄屏同样显示。点击进入「版本与更新」页。 | P0 |
+| F-UPD-5 | 「版本与更新」页：不是左侧导航项；顶部「返回」+ 标题。显示当前版本、安装来源、最新发布、上次检查时间、「检查更新」按钮；有新版本时显示版本号和更新说明及「更新到 vX.Y.Z」；已是最新时显示「已是最新版本（vX.Y.Z）。每 6 小时自动检查一次。」 | P0 |
+| F-UPD-6 | 在线更新：仅当安装来源是 git 且 remote 指向 `github.com/yekong800/team-workflow` 时提供。点「更新到 vX.Y.Z」后先显示确认与影响说明（插件重启约 1–2 分钟，期间不派发、不监控运行；已打开会话下次空闲时重开；项目配置、成员绑定、运行状态和事件保留），确认后执行 `paseo plugin update team-workflow --ref vX.Y.Z --json`（后台，不阻塞 daemon）。进行中每 3 秒刷新一次状态；完成（当前版本等于目标）显示成功，退出码非 0 或超过 15 分钟显示失败原因和日志最后几行。结果保留 24 小时。 | P0 |
+| F-UPD-7 | 不能在线更新时（本地目录安装、非发布仓库、找不到 paseo 命令、来源未知）：仍显示新版本和更新说明，但不显示可执行的更新按钮，改为说明原因和如何改为从 GitHub 安装。 | P0 |
+| F-UPD-8 | RPC：`version.state`（输入 `{ refresh?: boolean }`，输出当前版本、安装信息、最新发布与说明、是否有新版本、检查时间与错误、能否更新及原因、最近一次更新记录）；`version.update`（输入 `{ tag }`，输出 `{ ok: true }`，参数和状态校验不通过时报错）。 | P0 |
+
+验收：
+
+1. 从 GitHub 仓库安装的副本，GitHub 有更高 tag 时顶栏显示「新版本 vX.Y.Z」，点开能看到更新说明；确认更新后插件重启，版本变成新 tag，显示更新成功；项目、成员绑定、运行状态保留。
+2. 本地目录安装时同样能看到新版本和说明，但显示不能在线更新及原因；「检查更新」可用。
+3. 断网或 GitHub 不可达时显示连不上的原因，不崩溃；已是最高版本时显示已是最新版本。
+4. 单元测试覆盖：tag 解析（含 annotated tag）、语义版本比较、更新说明截取、安装来源识别、更新状态机（运行中 / 成功 / 失败 / 超时）。
+
 ---
 
 ## 5. 关键交互流程（详细）
@@ -508,3 +530,5 @@ interface Bug { id: string; title: string; severity: Severity; platform: Platfor
     - F-SKILL-5：角色的技能列表写进新成员的系统提示；另提供"复制到角色目录"，把技能放进该角色模块的 `.claude/skills/`，让会话直接加载。
 
 11. **CR-002（2026-12-04）用户已定**：先做内置「需求变更流程」模板；工作节点可以由 Agent 或人执行；一个项目可以有多条流程并且并行运行；流程规划用新的「流程」页面，「编排」继续管团队汇报关系。PRD 1.0 的 4.7 是据此写的草案，等 UI/UX 确认。
+
+12. **CR-003（2026-12-16）版本检查与在线更新**：新增 4.8（F-UPD-1~8）。发布版本用 GitHub tag `vX.Y.Z`，更新说明取 tag 里的 `CHANGELOG.md`；在线更新与 ai-bot 相同，仅对从 GitHub 发布仓库安装的副本开放，本地目录安装只提示新版本和原因。界面沿用 ai-bot「版本与更新」的顶栏胶囊 + 独立页面。

@@ -6,6 +6,7 @@
 | --- | --- | --- | --- | --- | --- |
 | CR-001 | 界面与设计稿的偏差修正 | 待确认 UI/UX | 2026-12-04 | 4.1b、4.2、4.2a、4.5（不新增需求，按现有条目修正实现） | `ui-agent-management.md`、`ui-prototype.html` |
 | CR-002 | 通用工作流程：工作节点与流程规划 | 待确认 UI/UX | 2026-12-04 | PRD 1.0 草案第 4.7 节（F-FLOW-1~11）、F-RUN-13 升为 P0 | `ui-flows.md`、`ui-flows-prototype.html` |
+| CR-003 | 版本检查与在线更新 | 已完成（0.1.0） | 2026-12-16 | PRD 1.1 第 4.8 节（F-UPD-1~8） | `ui-version-update.md`、`ui-prototype.html` |
 
 ---
 
@@ -41,3 +42,23 @@
 - 2026-12-04 用户已答：先做内置「需求变更流程」；节点可由 Agent 或人执行；一个项目可有多条流程并行运行；新增「流程」页面。
 - 已完成：PRD 1.0 草案第 4.7 节；设计说明 `ui-flows.md` 0.1；可点击原型 `ui-flows-prototype.html`（`#node` 节点属性、`#draft` 校验出错的草稿、`#template` 模板、`#dev` 软件开发流程、`#new` 新建需求选流程、`#run` 运行与待我处理、`#reject` 打回），1440 宽截图核对过。
 - 等用户确认：设计稿；`ui-flows.md` 第 10 节三个问题（开发节点默认"启动时选择角色"、人工节点是否指定具体的人、打回上限 3 次）。确认前不改代码。
+
+---
+
+## CR-003 · 版本检查与在线更新
+
+- 提出：2026-12-16，原话："现在 最新版本 在 GitHub ，增加一个版本更新的功能"
+- 理解：`team-workflow` 仓库已经在 GitHub（`yekong800/team-workflow`）。插件要能检查 GitHub 上有没有新版本，在界面里列出更新说明，并从界面一键更新到这个 daemon 上的副本。
+- 做法（参照 ai-bot 2026-12-11 上线的「版本与更新」，同一套发布约定和界面习惯）：
+  1. 发布版本 = GitHub 仓库里的 `vX.Y.Z` tag（`main` 上的最新提交不算发布）。服务端先 `git ls-remote --tags https://github.com/yekong800/team-workflow.git`，失败或没有 tag 时再用 GitHub API `/repos/yekong800/team-workflow/tags`；取语义版本最大的 tag。启动 30 秒后自动检查一次，之后每 6 小时一次；界面「检查更新」立即查。
+  2. 更新说明取自发布 tag 里的 `CHANGELOG.md`（当前版本之后到最新版本的章节）。仓库现在没有 `CHANGELOG.md`，本次新增，从 v0.1.0 写起。
+  3. 在线更新只对从 GitHub 发布仓库安装的副本开放：`paseo plugin ls --json` 里 `installation.identity.kind === "git"` 且 remote 指向 `github.com/yekong800/team-workflow`。用户确认后，后台执行守护进程自带的 `paseo plugin update team-workflow --ref <tag> --json`，进度写到插件数据目录的 `update.json`（`update.log` / `update.exit`）；插件重启后当前运行版本等于目标版本即成功；退出码非 0 或超过 15 分钟算失败，附日志最后几行。
+  4. 本地目录安装（本机现在就是从 `/Users/guest2/workspace/yekong/team-workflow/plugin` 加载的）和其它来源：照常检查版本、显示新版本和更新说明，但「更新」位置显示不能在线更新的原因和改用 GitHub 安装的说明。
+  5. 更新会影响共用 daemon：确认弹窗写明插件重启约 1–2 分钟、期间不派发/不监控运行、已打开会话下次空闲时重开；项目配置、成员绑定、运行状态和事件都保留。
+  6. 界面：顶栏右侧版本胶囊（平时 `v0.1.0`，有新版本时高亮 `新版本 vX.Y.Z`，更新中 `更新中 → vX.Y.Z`），点击进入「版本与更新」页（不在左侧导航里，页内有「返回」）。
+- 不做：下载 GitHub Releases 附件、自动回滚、降级到旧版本、定时自动更新（只提示，由用户确认）。
+- 待确认：
+  1. 发布方式按 tag `vX.Y.Z` + `CHANGELOG.md`，仓库目前还没有任何 tag；首次发版时需要一个 tag（例如把现在 main 上的 0.1.0 打成 `v0.1.0`，或直接发 `v0.2.0`）。是否同意？
+  2. 顶栏常驻版本胶囊（桌面和窄屏都在顶栏右侧），还是只在设置页里放「版本与更新」入口？建议顶栏胶囊，方便看到「新版本」提示。
+  3. 更新按钮的二次确认文案是否要额外列出「当前有进行中的运行」的人数/数量（只在有运行时多一行提醒）？建议先按固定文案。
+- 2026-12-16 用户确认全部三点（tag `vX.Y.Z` + `CHANGELOG.md`、顶栏常驻版本胶囊、固定确认文案）。已完成：`shared/version.ts`、`server/version.ts`、`client/version.tsx`、顶栏胶囊与版本页接入、根目录 `CHANGELOG.md`；测试 187 个通过（新增 `server/version.test.ts` 14 个）；typecheck、DOM 审计、客户端与服务端打包检查通过。

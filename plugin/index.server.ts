@@ -4,6 +4,9 @@ import { WorkflowService } from "./server/service";
 import { createTools, toolsForRole } from "./server/tools";
 import { isTeamMember } from "./shared/agent-scope";
 import { settings, uiSettings } from "./shared/settings";
+import { versionState, versionUpdate } from "./shared/version";
+import { VersionService } from "./server/version";
+import { pluginDataDir } from "./server/store";
 
 export default function contribute(server: PluginServerContext) {
   const persisted = server.registerSettings(settings);
@@ -27,6 +30,16 @@ export default function contribute(server: PluginServerContext) {
   registerRpc(server, service, {
     defaultProvider: async () => (await readSettings())?.defaultProvider ?? "claude/opus",
   });
+
+  // 版本检查与在线更新（CR-003）
+  const startup = server as unknown as { directory?: string };
+  const version = VersionService.readCurrent(startup.directory).then((current) => {
+    const service = new VersionService(pluginDataDir(), current);
+    service.start();
+    return service;
+  });
+  server.handle(versionState, async ({ refresh }) => (await version).state(refresh));
+  server.handle(versionUpdate, async ({ tag }) => (await version).update(tag));
 
   // Agents bound to a role get the workflow tools; everyone else is untouched.
   const removeOpenHook = server.addHook("agent.open.before", async ({ request }, { paseo }) => {
@@ -83,8 +96,9 @@ export default function contribute(server: PluginServerContext) {
   });
 
   console.log("[team-workflow] server ready");
-  return () => {
+  return async () => {
     clearInterval(watchdog);
+    (await version).stop();
     removeOpenHook();
     removeTurnStart();
     removeTurnEnd();

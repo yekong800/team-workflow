@@ -24,3 +24,5 @@
 - 只停自己启动的辅助进程，按 PID 停，不用 pkill 模式匹配。
 - 不读、不转述别人的会话内容、Bot 配置和凭证。
 - 提交和推送 git 只在用户要求时做。
+- 发版：版本号是 `plugin/package.json` 的 `version`；发布 = 在 GitHub `yekong800/team-workflow` 打 tag `vX.Y.Z` 并推送 main 和 tag。发版前在根目录 `CHANGELOG.md` 顶部加一节 `## vX.Y.Z · 日期`，插件的「版本与更新」页从 tag 里的这份文件读更新说明。
+- 远端只有 GitHub：`origin` = `git@github.com:yekong800/team-workflow.git`（2026-12-16 起不再用 Codeup）。本仓库 `core.sshCommand` 已配 `~/.ssh/id_ed25519_github_yekong800`；这台机器上 HTTPS 推送不可用。
