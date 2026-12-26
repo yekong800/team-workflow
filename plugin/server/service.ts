@@ -30,6 +30,9 @@ export { loggingDispatcher } from "./dispatcher";
 type AnyEffect = engine.Effect | ledger.LedgerEffect | watch.WatchEffect;
 type AnyTransition = { run: Run; effects: AnyEffect[]; events: NewEvent[] };
 
+/** Not finished: running, paused, or waiting for a human. */
+const isInProgress = (run: Run) => run.status === "running" || run.status === "paused" || run.status === "needs_human";
+
 export interface ServiceOptions {
   registry?: RegistryStore;
   dispatcher?: Dispatcher;
@@ -217,7 +220,9 @@ export class WorkflowService {
       const { store, project } = await this.requireProject(projectId);
       const unbound = staticBindingProblems(project);
       if (unbound.length) throw new Error(`无法启动：${describeBindingProblems(unbound)}`);
-      const active = (await store.listRuns()).find((r) => r.status === "running" || r.status === "paused");
+      // A run waiting for a human is still in progress (handled in its session); counting it keeps one active run,
+      // so member tools resolving `activeRun` can't report into the wrong run.
+      const active = (await store.listRuns()).find(isInProgress);
       if (active) throw new Error(`项目已有进行中的运行「${active.title}」，请先完成或中止它`);
       const now = this.now();
       const slug = await this.uniqueSlug(store, slugify(input.title, new Date(now)));
@@ -241,6 +246,11 @@ export class WorkflowService {
 
   async control(projectId: string, runId: string, action: "pause" | "resume" | "abort"): Promise<Run> {
     const before = await this.getRun(projectId, runId);
+    if (action === "resume") {
+      // Data written before the createRun check counted needs_human may hold two open runs; never let both run.
+      const other = (await this.listRuns(projectId)).find((r) => r.id !== runId && isInProgress(r));
+      if (other) throw new Error(`项目还有进行中的运行「${other.title}」，请先完成或中止它，再继续这个运行`);
+    }
     const run = await this.transition(projectId, runId, (p, r) => {
       const now = this.now();
       if (action === "pause") return engine.pauseRun(r, now);

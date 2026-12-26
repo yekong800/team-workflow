@@ -338,7 +338,7 @@ export function abortRun(run: Run, now: string): Transition {
 // Bugs
 // ---------------------------------------------------------------------------
 
-export function mergeBugs(run: Run, reported: ReportedBug[], by: string, now: string): Run {
+export function mergeBugs<T extends Pick<Run, "bugs" | "bugSeq" | "loop">>(run: T, reported: ReportedBug[], by: string, now: string): T {
   let seq = run.bugSeq;
   const byId = new Map(run.bugs.map((bug) => [bug.id, bug] as const));
   for (const item of reported) {

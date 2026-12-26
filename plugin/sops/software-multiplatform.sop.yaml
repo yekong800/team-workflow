@@ -1,0 +1,219 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yekong800/team-workflow/main/plugin/schema/sop-v1.schema.json
+# 内置 SOP（PRD F-SOP-9）：软件开发（多端）。一个节点 = 一个工作区 = 一个目录；
+# iOS / Android / HarmonyOS / 管理后台前端是可选端，新建工程时由用户勾选（不预先勾选）。
+sop: 1
+id: kinyo/software-multiplatform
+name: 软件开发（多端）
+version: "1.0.0"
+category: software
+description: |-
+  需求与 PRD（人工确认）→ UI/UX 设计（人工确认）‖ 接口约定
+  → 后台 / iOS / Android 等多端并行开发 → 测试 → 修复回归 → 上线确认
+industry: [软件研发]
+tags: [App, 多端, 研发流水线]
+author: { name: yekong }
+license: Apache-2.0
+params:
+  - { id: title, label: 需求标题, required: true }
+  - { id: detail, label: 需求说明, type: text, required: true }
+roles:
+  - { id: pm, name: 产品经理, description: 整理需求、写 PRD 和验收标准 }
+  - { id: designer, name: UI/UX 设计师, description: 交互流程、页面设计说明、可点击原型 }
+  - { id: backend-dev, name: 后台开发, description: 接口约定、后台服务 }
+  - { id: ios-dev, name: iOS 开发 }
+  - { id: android-dev, name: Android 开发 }
+  - { id: harmony-dev, name: HarmonyOS 开发 }
+  - { id: web-dev, name: 前端开发 }
+  - { id: qa, name: 测试, description: 测试用例、测试执行、bug 清单 }
+  - { id: owner, name: 项目负责人, kind: human, description: 确认 PRD、设计和上线 }
+nodes:
+  - id: prd
+    name: 需求与 PRD
+    role: pm
+    workspace:
+      path: requirements
+      title: 需求
+      does: [需求整理, PRD, 验收标准]
+      doesNot: [写代码, UI 设计, 接口定义, 测试报告]
+    steps: [整理需求要点, 写功能编号与验收标准, 更新版本号与变更记录]
+    instructions: |-
+      需求「{{params.title}}」：{{params.detail}}
+      在本目录的 PRD.md 里补充或修改对应功能：功能编号、说明、验收标准（每条可以验证）。
+      PRD.md 还不存在就新建。版本号加 0.1，在末尾的变更记录里写明改了什么。
+      不清楚的地方用 workflow_ask 提问，不要猜。
+    inputs: ["param:title", "param:detail"]
+    outputs:
+      - { path: PRD.md, description: 更新后的 PRD }
+    doneCriteria: 本需求涉及的功能都有编号和可验证的验收标准
+    checklist: [版本号加 0.1, 变更记录已写明本次改动]
+    approval: human
+    rejectTo: [prd]
+    timeoutMin: 60
+
+  - id: design
+    name: UI/UX 设计
+    role: designer
+    workspace:
+      path: design
+      title: 设计
+      does: [交互流程, 页面设计说明, 可点击原型]
+      doesNot: [写代码, 改需求]
+      readOnly: [requirements]
+    steps: [梳理交互流程, 写页面设计说明, 做可点击原型]
+    instructions: |-
+      按 requirements/PRD.md 中本需求的功能，更新本目录的设计说明 ui-spec.md 和可点击原型 prototype.html。
+      原型要能点通主流程；说明里写清每个页面的状态（空、加载、失败）和文案。
+    inputs: ["node:prd"]
+    outputs:
+      - { path: ui-spec.md, description: 页面设计说明 }
+      - { path: prototype.html, description: 可点击原型 }
+    doneCriteria: 原型能点通主流程，设计说明覆盖本需求的所有页面
+    dependsOn: [prd]
+    approval: human
+    rejectTo: [prd, design]
+    timeoutMin: 90
+
+  - id: api
+    name: 接口约定
+    role: backend-dev
+    workspace:
+      path: api
+      title: 接口
+      does: [接口定义, 错误码, 数据结构]
+      doesNot: [写实现代码, 改需求]
+      readOnly: [requirements]
+    steps: [列出本需求用到的接口, 写 openapi.yaml, 写错误码]
+    instructions: |-
+      按 requirements/PRD.md 中本需求的功能，在本目录的 openapi.yaml 里定义（或修改）接口：路径、参数、返回、错误码。
+      各端开发都以这份文件为准；有改动要在文件顶部的 info.version 里升版本。
+    inputs: ["node:prd"]
+    outputs:
+      - { path: openapi.yaml, description: 接口定义 }
+    doneCriteria: 本需求每个页面用到的接口都有定义，错误码齐全
+    dependsOn: [prd]
+    timeoutMin: 60
+
+  - id: backend
+    name: 后台开发
+    role: backend-dev
+    workspace:
+      path: code/backend
+      title: 后台
+      does: [后台接口与服务代码, 单元测试]
+      doesNot: [需求文档, UI 设计, 修改接口约定, 其它端代码]
+      readOnly: [requirements, design, api]
+    steps: [实现接口, 写单元测试, 本地自测]
+    instructions: |-
+      按 api/openapi.yaml 实现本需求的后台接口，补单元测试。
+      发现接口约定有问题时用 workflow_ask 提出，不要直接改 api/ 目录。
+    inputs: ["node:api", "node:prd"]
+    doneCriteria: 本需求的接口都已实现，单元测试通过
+    checklist: [单元测试通过, 没有修改本目录以外的文件]
+    dependsOn: [design, api]
+    timeoutMin: 180
+
+  - id: ios
+    name: iOS 开发
+    role: ios-dev
+    optional: true
+    workspace:
+      path: code/ios
+      title: iOS
+      does: [iOS 代码, 单元测试]
+      doesNot: [需求文档, UI 设计, 修改接口约定, 其它端代码]
+      readOnly: [requirements, design, api]
+    steps: [实现页面, 对接接口, 写单元测试]
+    instructions: 按 design/ 的设计说明和原型实现本需求的 iOS 页面，按 api/openapi.yaml 对接接口，补单元测试。
+    inputs: ["node:design", "node:api"]
+    doneCriteria: 编译通过，单元测试通过，主流程可走通
+    checklist: [编译通过, 单元测试通过]
+    dependsOn: [design, api]
+    timeoutMin: 180
+
+  - id: android
+    name: Android 开发
+    role: android-dev
+    optional: true
+    workspace:
+      path: code/android
+      title: Android
+      does: [Android 代码, 单元测试]
+      doesNot: [需求文档, UI 设计, 修改接口约定, 其它端代码]
+      readOnly: [requirements, design, api]
+    steps: [实现页面, 对接接口, 写单元测试]
+    instructions: 按 design/ 的设计说明和原型实现本需求的 Android 页面，按 api/openapi.yaml 对接接口，补单元测试。
+    inputs: ["node:design", "node:api"]
+    doneCriteria: 编译通过，单元测试通过，主流程可走通
+    checklist: [编译通过, 单元测试通过]
+    dependsOn: [design, api]
+    timeoutMin: 180
+
+  - id: harmony
+    name: HarmonyOS 开发
+    role: harmony-dev
+    optional: true
+    workspace:
+      path: code/harmony
+      title: HarmonyOS
+      does: [HarmonyOS 代码, 单元测试]
+      doesNot: [需求文档, UI 设计, 修改接口约定, 其它端代码]
+      readOnly: [requirements, design, api]
+    steps: [实现页面, 对接接口]
+    instructions: 按 design/ 的设计说明和原型实现本需求的 HarmonyOS 页面，按 api/openapi.yaml 对接接口。
+    inputs: ["node:design", "node:api"]
+    doneCriteria: 编译通过，主流程可走通
+    checklist: [编译通过]
+    dependsOn: [design, api]
+    timeoutMin: 180
+
+  - id: admin-web
+    name: 管理后台前端
+    role: web-dev
+    optional: true
+    workspace:
+      path: code/admin-web
+      title: 管理后台
+      does: [管理后台前端代码]
+      doesNot: [需求文档, UI 设计, 修改接口约定, 其它端代码]
+      readOnly: [requirements, design, api]
+    steps: [实现页面, 对接接口]
+    instructions: 按 design/ 的设计说明实现本需求涉及的管理后台页面，按 api/openapi.yaml 对接接口。
+    inputs: ["node:design", "node:api"]
+    doneCriteria: 构建通过，页面可用
+    checklist: [构建通过]
+    dependsOn: [design, api]
+    timeoutMin: 180
+
+  - id: test
+    name: 测试
+    role: qa
+    workspace:
+      path: test
+      title: 测试
+      does: [测试用例, 测试执行, 测试报告, bug 清单]
+      doesNot: [改代码, 改需求, 改设计]
+      readOnly: [requirements, design, api, code]
+    steps: [按验收标准写用例, 执行测试, 写测试报告和 bug 清单]
+    instructions: |-
+      按 requirements/PRD.md 的验收标准写测试用例（cases.md），对已完成的各端执行测试，结果写进 report.md。
+      发现的 bug 用 workflow_report_bugs 提交（platform 填对应开发节点的 id，如 backend、ios；写清复现步骤），插件会生成 bugs.md。
+      有 P0 / P1 bug 时用 workflow_report 的 status: "rework" 汇报，插件按 bug 所属节点打回；修复后回到本节点做回归，直到 P0 / P1 清零。
+    inputs: ["node:prd", "node:design", "node:api"]
+    outputs:
+      - { path: cases.md, description: 测试用例 }
+      - { path: report.md, description: 测试报告 }
+      - { path: bugs.md, description: bug 清单（插件根据 workflow_report_bugs 生成） }
+    doneCriteria: P0 / P1 bug 清零，测试报告覆盖所有验收标准
+    checklist: [每条验收标准都有用例, P0 / P1 已清零]
+    dependsOn: [backend, ios, android, harmony, admin-web]
+    rejectTo: [backend, ios, android, harmony, admin-web]
+    timeoutMin: 180
+
+  - id: release
+    name: 上线确认
+    role: owner
+    instructions: 查看 test/report.md 和各端的完成情况，确认是否上线。
+    inputs: ["node:test"]
+    dependsOn: [test]
+    approval: human
+maxRejects: 5

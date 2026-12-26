@@ -228,6 +228,21 @@ describe("WorkflowService", () => {
     expect(dispatched.filter((d) => d.startsWith("kickoff"))).toHaveLength(1);
   });
 
+  it("a run waiting for a human still counts as in progress (review A4)", async () => {
+    const project = await init(true);
+    const run = await service.createRun(project.id, { title: "stuck" });
+    await service.assignTasks(project.id, run.id, { fromRole: "lead", tasks: [{ toRole: "ios", title: "开发" }] });
+    expect((await service.blockTask(project.id, run.id, "ios", "没有证书")).status).toBe("needs_human");
+    await expect(service.createRun(project.id, { title: "second" })).rejects.toThrow(/进行中的运行「stuck」/);
+
+    // Data written by older versions may already hold a second open run: resuming must not make both run.
+    const { store } = await service.requireProject(project.id);
+    await store.writeRun({ ...run, id: "run_legacy", title: "legacy", featureSlug: "legacy", status: "running" });
+    await expect(service.control(project.id, run.id, "resume")).rejects.toThrow(/还有进行中的运行「legacy」/);
+    await service.control(project.id, "run_legacy", "abort");
+    expect((await service.control(project.id, run.id, "resume")).status).toBe("running");
+  });
+
   it("usePaseo sends through the latest connection and keeps a custom dispatcher", async () => {
     const fresh = new WorkflowService({ registry: new RegistryStore(path.join(tmp, "data2")) });
     const sent: string[] = [];

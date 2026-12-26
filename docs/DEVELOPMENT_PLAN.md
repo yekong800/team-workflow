@@ -593,3 +593,49 @@ M1 的「创建团队」按钮因此取消：组建团队就是在团队视图�
 - 发布配套：根目录新增 `CHANGELOG.md`（v0.1.0 起）；`CLAUDE.md` 记下发版约定（打 tag `vX.Y.Z` 并推送 main 和 tag）。`docs/ui-version-update.md`、`docs/ui-prototype.html#version`、PRD 1.1 第 4.8 节同步。
 - 测试 187 个通过（新增 `server/version.test.ts` 14 个）；typecheck、DOM 审计、客户端与服务端 esbuild 打包检查通过。
 - 上线：待重载（本机目前是本地目录安装，界面能看到新版本但不会在线更新；仓库还没有 tag，要先打 tag 版本检查才有结果）。
+
+### 2026-12-26 · CR-004 SOP 标准流程：开发顺序与 ①a SOP 文件格式
+
+需求（PRD 1.2 第 1.2a、4.9、4.9a、4.9b、4.10、4.11 节）和设计（`ui-sop.md`、`ui-sop-prototype.html`）已于 2026-12-26 确认。按变更单确认的顺序开发：
+
+| 步骤 | 内容 | 状态 |
+| --- | --- | --- |
+| ①a | SOP 数据模型、YAML / JSON 解析与保存、结构校验、可选端、内置「软件开发（多端）」、JSON Schema | ✅ 本次完成 |
+| ①b | 运行引擎：SOP 快照、按依赖派发节点、人工节点、打回（含 AI 节点 `rework`）、排队、汇报校验（`nodeId`、产出存在且在工作区内、检查清单） | 状态机 ✅（2026-12-26）；存储、调度和派发接入待做 |
+| ② | 新建工程：向导、目录与规则文件（`CLAUDE.md` / `AGENTS.md` 插件维护段）、范围守卫 skill、Paseo 工作区（`workspaces.create`）、越界判定（`workflow_check_scope` + 判定智能体、事后补判、写入拦截、越界记录） | 待做；先在隔离 daemon 实测 `tech-sop-evaluation.md` 7.3 的 6 项 |
+| ③ | 在 AI 会话里建 / 改 SOP 并按节点执行：`/wf plan`、`/wf join`、`/wf take`，`sop_list` / `sop_propose` / `sop_start` / `sop_take_over`，确认门槛，会话内卡片 | 待做 |
+| ④ | 流程管理（本地）：列表、详情、节点图（只看）、目录结构、导入 / 导出、审阅、停用 / 删除；侧栏改版（去掉系统 / Bug / 运行监控，Bug 与运行监控并入「运行」） | 待做 |
+| ⑤ | `market-server`（本仓库，Node + Hono，local / OSS 存储，管理员令牌发布 / 下架）+ 设置「市场服务器」与部署指引 | 待做 |
+| ⑥ | 流程管理「云端」页签：同步、浏览、下载、更新差异、发布 | 待做 |
+
+①a 完成内容：
+
+- `shared/sop.ts`：`SopFileSchema`（zod，未知字段保留），`validateSop`（F-SOP-2：岗位 / 参数 / 依赖引用、无环、起始节点、打回目标须为上游或自身、`node:` 输入须为上游、AI 节点必须有工作区而人工节点不能有、目录相对且不含 `..`、不在 `.team-workflow`、不重复不嵌套、`software` 类目录英文、说明里 `{{params.x}}` 引用存在），`selectOptionalNodes`（去掉未选可选端及所有指向它的依赖 / 打回 / 输入），`upstreamMap`，`sopJsonSchema`。
+- `server/sop-file.ts`：`parseSopText`（YAML 1.2 核心模式严格解析：重复键、别名、自定义标签、超过 256 KB、更高格式版本都拒绝；错误转成中文并带提示，如"版本号被当成了数字，请加引号""半角冒号请改用块文本"），`serializeSop`（YAML 带 Schema 注释、多行文字用块文本、默认值省略；或 JSON）。
+- YAML 解析库打包进插件：`scripts/vendor-yaml.mjs`（`npm run vendor:yaml`）→ `server/vendor/yaml.mjs`（yaml 2.9.1，约 98 KB）+ `LICENSE-yaml` + 类型声明 `yaml.d.mts`；`package.json` 不新增运行时依赖。
+- 内置 SOP `plugin/sops/software-multiplatform.sop.yaml`（10 个节点：需求与 PRD、UI/UX 设计、接口约定、后台、iOS / Android / HarmonyOS / 管理后台前端（可选）、测试（可打回开发，最多 5 轮）、上线确认（人工））。
+- JSON Schema `plugin/schema/sop-v1.schema.json` 由 zod 模型生成（`npm run gen:schema`），测试保证两者一致。`package.json` 的 `files` 加入 `sops/`、`schema/`。
+- 测试：新增 `shared/sop.test.ts` 12 个、`server/sop-file.test.ts` 16 个；全部 215 个通过；typecheck、DOM 审计通过；esbuild 单独打包 `server/sop-file.ts` 后能解析内置 SOP。
+- 上线：本步没有接入界面和 RPC，不需要重载插件。
+
+### 2026-12-26 · 闭环检查 A4：需人工介入的运行算作进行中（缺陷修复）
+
+- 问题（`review-closure.md` A4）：`service.createRun` 只在已有"进行中 / 已暂停"的运行时拒绝新建，不拦"需人工介入"；`control(resume)` 也不检查别的运行。于是可能两个运行同时进行，成员工具经 `activeRun()` 取"第一个进行中的运行"，汇报会记错运行。
+- 修复：`server/service.ts` 新增 `isInProgress`（进行中、已暂停、需人工介入）；新建运行时用它判断；继续运行前若还有别的进行中运行就拒绝并说明（兼容旧数据里已存在两个运行的情况）。
+- 测试：`server/service.test.ts` 新增"a run waiting for a human still counts as in progress (review A4)"；全部 216 个通过，typecheck、DOM 审计通过。
+- 上线：待重载（共用 daemon，先确认没有其它 Agent 在工作）。
+- 同时按用户决定把 SOP 运行的人工介入改为在会话里处理（PRD F-CHAT-13），随 ③ 实现。
+
+### 2026-12-26 · 闭环检查收尾 + ①b SOP 运行状态机
+
+- 闭环检查全部处理（`review-closure.md` 第五节）：用户定「中止运行」两次确认，B3、B5~B11、C1~C9 按建议；PRD、`ui-sop.md`、原型、内置 SOP（测试节点改用 `workflow_report_bugs`）已同步。原型里的人名换成示例名。
+- `shared/sop-run.ts`：SOP 运行数据（流程快照、参数、按节点的执行者指派、节点状态 pending / ready / running / awaiting_approval / done / skipped、打回次数、反馈、检查清单回答、bug、`attentionNode`、`pendingRework`）。
+- `server/sop-engine.ts`（纯函数，返回 run + effects + events）：
+  - `createSopRun` / `startProblems`：缺参数、AI 节点没有执行会话、人工节点不是人时拒绝启动。
+  - 推进：上游完成后 AI 节点进 ready、人工节点进 awaiting_approval；全部完成即运行完成。`startNode` 派发；`pickStartable` 跨运行保证同一工作区同一时间只执行一个节点（等确认不占工作区），旧运行优先。
+  - `reportNode` / `reportProblems`：只接受该会话当前在办的节点；SOP 声明的产出和汇报的产出都要存在且在本工作区内；检查清单逐项回答；`approval: human` 的节点进入等确认。返工（`status: "rework"`）按 `reworkTo` 或按未关闭 P0/P1 bug 的所属节点（`platform` = 节点 id）打回，限于 `rejectTo`。`reportBugs` 复用 `engine.mergeBugs`（签名放宽为泛型）。
+  - `approveNode` / `rejectNode`：人工通过、打回到 `rejectTo` 内的节点并附意见；打回时目标进 ready，目标到当前节点之间的节点回 pending。
+  - 打回次数超过 `maxRejects` → 需人工介入，记下 `pendingRework`；`intervene`：重试 / 交给某会话（执行被拦下的打回，计数重置）、标记完成（要写说明，记为人工完成）、跳过（仅可选节点）、中止。
+  - `pauseSopRun` / `resumeSopRun` / `abortSopRun`：暂停和中止发出停止回合的 effect，继续时把原来在做的节点重新派发。
+- 测试：新增 `server/sop-engine.test.ts` 15 个（用内置「软件开发（多端）」只选 iOS 走完整流程）；全部 231 个通过，typecheck、DOM 审计通过。
+- 还没接入：运行的存储与事件日志、服务层调度（`pickStartable` → `startNode` → 派发）、任务提示与工具（`workflow_report` 的 `nodeId` / `checklist`、`workflow_report_bugs`、`sop_intervene`）。不需要重载插件。

@@ -12,12 +12,16 @@
     "index.server.tsx",
     "client/",
     "server/",
-    "shared/"
+    "shared/",
+    "sops/",
+    "schema/"
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "audit": "grep -rEn \"document\\\\.|window\\\\.|localStorage|navigator\\\\.|(^|[^A-Za-z0-9_>])<[a-z]+[ >]|className=|onClick=\" client/ ; test $? -eq 1"
+    "audit": "grep -rEn \"document\\\\.|window\\\\.|localStorage|navigator\\\\.|(^|[^A-Za-z0-9_>])<[a-z]+[ >]|className=|onClick=\" client/ ; test $? -eq 1",
+    "gen:schema": "UPDATE_SCHEMA=1 vitest run server/sop-file.test.ts -t 'published JSON Schema'",
+    "vendor:yaml": "node scripts/vendor-yaml.mjs"
   },
   "devDependencies": {
     "@getpaseo/plugin": "0.15.3",
