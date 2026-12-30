@@ -47,6 +47,17 @@ export const SopNodeStateSchema = z.object({
 });
 export type SopNodeState = z.infer<typeof SopNodeStateSchema>;
 
+export const AttentionSchema = z.object({
+  id: z.string(),
+  /** Node the problem is about; the card goes to its executing session. Absent = about the whole run. */
+  nodeId: z.string().optional(),
+  reason: z.string(),
+  /** A rework stopped by maxRejects; 「重试」/「交给 X」 carries it out with fresh counters. */
+  rework: z.object({ targets: z.array(z.string()), feedback: z.string() }).optional(),
+  at: z.string(),
+});
+export type Attention = z.infer<typeof AttentionSchema>;
+
 export const SopRunStatusSchema = z.enum(["running", "paused", "needs_human", "completed", "aborted"]);
 export type SopRunStatus = z.infer<typeof SopRunStatusSchema>;
 
@@ -59,12 +70,13 @@ export const SopRunSchema = z.object({
   params: z.record(z.string(), z.string()).default({}),
   /** node id → who executes it. AI nodes: a session in the node's workspace; human nodes: the user. */
   assignments: z.record(z.string(), ExecutorSchema),
+  /** needs_human while `attention` is not empty (unless paused / ended). */
   status: SopRunStatusSchema,
-  statusReason: z.string().optional(),
-  /** Node the "needs a human" state is about; the intervention card goes to its executing session. */
-  attentionNode: z.string().optional(),
-  /** A rework stopped by the maxRejects limit; 「重试」/「交给 X」 in the session carries it out (F-CHAT-13). */
-  pendingRework: z.object({ from: z.string(), targets: z.array(z.string()), feedback: z.string() }).optional(),
+  /**
+   * Open "需要你介入" items (F-CHAT-13). Only the node an item is about is locked; other branches go on
+   * (review-closure-2 X4). Each item is cleared by an intervention on that node, or 「继续」 for run-level items.
+   */
+  attention: z.array(AttentionSchema).default([]),
   nodes: z.record(z.string(), SopNodeStateSchema),
   bugs: z.array(BugSchema).default([]),
   bugSeq: z.number().int().nonnegative().default(0),

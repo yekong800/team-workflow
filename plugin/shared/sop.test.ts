@@ -71,10 +71,13 @@ describe("validateSop", () => {
   });
 
   it("only allows reject targets upstream (or the node itself)", () => {
-    const good = sop().nodes.map((n) => (n.id === "ok" ? { ...n, rejectTo: ["prd", "dev", "ok"] } : n));
+    const good = sop().nodes.map((n) => (n.id === "ok" ? { ...n, rejectTo: ["prd", "dev"] } : n));
     expect(validateSop(sop({ nodes: good }))).toEqual([]);
     const bad = sop().nodes.map((n) => (n.id === "prd" ? { ...n, rejectTo: ["dev"] } : n));
     expect(messages(sop({ nodes: bad }))).toMatch(/上游节点/);
+    // X3 (review-closure-2): a human node can never be sent back — it has no workspace to run in.
+    const toHuman = sop().nodes.map((n) => (n.id === "ok" ? { ...n, rejectTo: ["ok"] } : n));
+    expect(messages(sop({ nodes: toHuman }))).toMatch(/是人工节点，不能被打回/);
   });
 
   it("checks parameters referenced in instructions", () => {

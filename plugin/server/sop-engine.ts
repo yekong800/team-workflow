@@ -1,6 +1,6 @@
 import type { ReportedBug } from "../shared/model";
 import { upstreamMap, type SopFile, type SopNode } from "../shared/sop";
-import type { ChecklistAnswer, Executor, SopEvent, SopNodeState, SopRun } from "../shared/sop-run";
+import type { Attention, ChecklistAnswer, Executor, SopEvent, SopNodeState, SopRun } from "../shared/sop-run";
 import { mergeBugs } from "./engine";
 
 // SOP run state machine (CR-004 ①b). Pure: every transition returns the next run plus effects for the
@@ -74,6 +74,7 @@ export function createSopRun(input: CreateSopRunInput): SopTransition {
     params: input.params,
     assignments: input.assignments,
     status: "running",
+    attention: [],
     nodes,
     bugs: [],
     bugSeq: 0,
@@ -107,19 +108,29 @@ function advance(run: SopRun, now: string, effects: SopEffect[], events: SopEven
     }
   }
   if (next.status === "running" && run.sop.snapshot.nodes.every((n) => finished(next.nodes[n.id]))) {
-    next = { ...next, status: "completed", endedAt: now, statusReason: undefined, attentionNode: undefined };
+    next = { ...next, status: "completed", endedAt: now };
     effects.push({ kind: "completed" });
     events.push(ev(next, now, "ok", "run.completed", "运行完成"));
   }
   return { run: touch(next, now), effects, events };
 }
 
+/** Nodes with an open "需要你介入" item are locked; everything else keeps going (review-closure-2 X4). */
+const lockedNodes = (run: SopRun) => new Set(run.attention.flatMap((a) => (a.nodeId ? [a.nodeId] : [])));
+
+/** Keeps `status` in step with the attention list. */
+function withAttention(run: SopRun, attention: Attention[]): SopRun {
+  const status = run.status === "running" || run.status === "needs_human" ? (attention.length ? "needs_human" : "running") : run.status;
+  return { ...run, attention, status };
+}
+
 /** Starts a ready node: marks it running and dispatches to its session. The scheduler checks the workspace is free. */
 export function startNode(run: SopRun, nodeId: string, now: string): SopTransition {
-  requireStatus(run, ["running"]);
+  requireStatus(run, ["running", "needs_human"]);
   const node = nodeOf(run, nodeId);
   const state = run.nodes[nodeId];
   if (state?.status !== "ready") fail(`节点「${node.name}」现在不能开始（${state?.status ?? "不存在"}）`);
+  if (lockedNodes(run).has(nodeId)) fail(`节点「${node.name}」在等你介入`);
   const executor = run.assignments[nodeId];
   if (executor?.type !== "session") fail(`节点「${node.name}」没有执行会话`);
   const { agentId, title } = executor as Extract<Executor, { type: "session" }>;
@@ -133,7 +144,8 @@ export function startNode(run: SopRun, nodeId: string, now: string): SopTransiti
 
 /**
  * Which ready nodes can start now: at most one running node per workspace directory across all runs of the
- * project (PRD F-FLOW-9, review B11). Older runs and earlier nodes go first.
+ * project (PRD F-FLOW-9, review B11), first come first served (review-closure-2 Y5). Runs waiting for a human
+ * keep going except for the locked nodes.
  */
 export function pickStartable(runs: SopRun[]): { runId: string; nodeId: string }[] {
   const busy = new Set<string>();
@@ -142,9 +154,10 @@ export function pickStartable(runs: SopRun[]): { runId: string; nodeId: string }
     for (const n of r.sop.snapshot.nodes) if (n.workspace && r.nodes[n.id]?.status === "running") busy.add(n.workspace.path);
   const picked: { runId: string; nodeId: string }[] = [];
   for (const r of [...open].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
-    if (r.status !== "running") continue;
+    if (r.status === "paused") continue;
+    const locked = lockedNodes(r);
     for (const n of r.sop.snapshot.nodes) {
-      if (!n.workspace || r.nodes[n.id]?.status !== "ready" || busy.has(n.workspace.path)) continue;
+      if (!n.workspace || r.nodes[n.id]?.status !== "ready" || locked.has(n.id) || busy.has(n.workspace.path)) continue;
       busy.add(n.workspace.path);
       picked.push({ runId: r.id, nodeId: n.id });
     }
@@ -175,12 +188,15 @@ export interface ReportContext {
   exists: (projectRelativePath: string) => boolean;
 }
 
+const isOpenSevere = (b: SopRun["bugs"][number]) => (b.severity === "P0" || b.severity === "P1") && (b.status === "open" || b.status === "reopened");
+
 /** Problems that make the plugin refuse a report (PRD 4.10 汇报校验). Empty = accepted. */
 export function reportProblems(run: SopRun, report: NodeReport, ctx: ReportContext): string[] {
   const node = run.sop.snapshot.nodes.find((n) => n.id === report.nodeId);
   if (!node) return [`节点「${report.nodeId}」不在这次运行里`];
   const state = run.nodes[node.id];
   if (state?.status !== "running") return [`节点「${node.name}」现在不在进行中（${state?.status}），不能汇报`];
+  if (lockedNodes(run).has(node.id)) return [`节点「${node.name}」在等用户介入，先按用户的决定处理`];
   const executor = run.assignments[node.id];
   if (executor?.type !== "session" || executor.agentId !== report.agentId) return [`节点「${node.name}」不是派给这个会话的`];
   const problems: string[] = [];
@@ -194,6 +210,9 @@ export function reportProblems(run: SopRun, report: NodeReport, ctx: ReportConte
     node.checklist.forEach((item, i) => {
       if (!report.checklist.some((c) => c.item === item)) problems.push(`检查清单第 ${i + 1} 项「${item}」没有回答`);
     });
+    // A gatekeeper (a node that may send work back) cannot pass while bugs it is responsible for are open (Y8).
+    const open = run.bugs.filter((b) => isOpenSevere(b) && node.rejectTo.includes(b.platform));
+    if (open.length) problems.push(`还有未关闭的 P0/P1 bug：${open.map((b) => `${b.id} ${b.title}`).join("、")}。先打回修复，或用 workflow_report_bugs 更新它们的状态`);
   } else {
     const targets = reworkTargets(run, node, report.reworkTo);
     if (targets.length === 0) problems.push(node.rejectTo.length ? "没有可以打回的节点：请写明打回哪个节点（rejectTo），或先用 workflow_report_bugs 提交所属节点的 P0/P1 bug" : `节点「${node.name}」不能打回`);
@@ -206,12 +225,12 @@ export function reportProblems(run: SopRun, report: NodeReport, ctx: ReportConte
 function reworkTargets(run: SopRun, node: SopNode, explicit?: string[]): string[] {
   const allowed = new Set(node.rejectTo.filter((id) => run.nodes[id]));
   if (explicit?.length) return explicit.filter((t) => allowed.has(t));
-  const fromBugs = run.bugs.filter((b) => (b.severity === "P0" || b.severity === "P1") && (b.status === "open" || b.status === "reopened")).map((b) => b.platform);
+  const fromBugs = run.bugs.filter(isOpenSevere).map((b) => b.platform);
   return [...new Set(fromBugs)].filter((t) => allowed.has(t));
 }
 
 export function reportNode(run: SopRun, report: NodeReport, ctx: ReportContext, now: string): SopTransition {
-  requireStatus(run, ["running", "paused"]);
+  requireStatus(run, ["running", "paused", "needs_human"]);
   const problems = reportProblems(run, report, ctx);
   if (problems.length) fail(`还不能完成这个节点：${problems.join("；")}。补完后再汇报。`);
   const node = nodeOf(run, report.nodeId);
@@ -262,23 +281,33 @@ export function rejectNode(run: SopRun, nodeId: string, to: string, feedback: st
 }
 
 /**
- * Sends `targets` back for rework with feedback. Targets become ready again; every node on a path from a target
- * to `from` (including `from`) goes back to pending. A target sent back more than maxRejects times stops the run
- * for a human instead.
+ * Sends `targets` back for rework with feedback. Targets become ready again; every other node downstream of a
+ * target that has already started goes back to pending (review-closure-2 Y2), and those still running are stopped.
+ * A target sent back more than maxRejects times opens an attention item on `from` instead.
  */
 function sendBack(run: SopRun, from: SopNode, targets: string[], feedback: string, now: string, label: string): SopTransition {
   const max = run.sop.snapshot.maxRejects;
   const over = targets.find((t) => (run.nodes[t]?.rejects ?? 0) + 1 > max);
   if (over) {
     const reason = `打回「${nodeOf(run, over).name}」已达 ${max} 次（上限 ${max}）：${feedback}`;
-    const stopped = touch({ ...run, status: "needs_human", statusReason: reason, attentionNode: from.id, pendingRework: { from: from.id, targets, feedback } }, now);
+    const item: Attention = { id: attentionId(run, now), nodeId: from.id, reason, rework: { targets, feedback }, at: now };
+    const stopped = touch(withAttention(run, [...run.attention, item]), now);
     return { run: stopped, effects: [{ kind: "needs_human", nodeId: from.id, reason }], events: [ev(stopped, now, "error", "run.needs_human", reason, from.id)] };
   }
   const up = upstreamMap(run.sop.snapshot.nodes);
-  const between = run.sop.snapshot.nodes.filter((n) => n.id === from.id || ((up.get(from.id)?.has(n.id) ?? false) && targets.some((t) => up.get(n.id)?.has(t))));
+  const downstream = run.sop.snapshot.nodes.filter((n) => !targets.includes(n.id) && targets.some((t) => up.get(n.id)?.has(t)));
   let next = run;
-  for (const n of between) if (!targets.includes(n.id)) next = setNode(next, n.id, { status: "pending", endedAt: undefined });
-  const effects: SopEffect[] = [];
+  const stop: string[] = [];
+  for (const n of downstream) {
+    const st = next.nodes[n.id]!.status;
+    if (st === "pending" || st === "skipped") continue;
+    if (st === "running") {
+      const a = next.assignments[n.id];
+      if (a?.type === "session" && n.id !== from.id) stop.push(a.agentId);
+    }
+    next = setNode(next, n.id, { status: "pending", endedAt: undefined });
+  }
+  const effects: SopEffect[] = stop.length ? [{ kind: "stop", agentIds: [...new Set(stop)] }] : [];
   for (const t of targets) {
     const state = next.nodes[t]!;
     next = setNode(next, t, { status: "ready", rejects: state.rejects + 1, feedback, endedAt: undefined });
@@ -292,9 +321,12 @@ function sendBack(run: SopRun, from: SopNode, targets: string[], feedback: strin
 // Needs a human (F-CHAT-13) and run control
 // ---------------------------------------------------------------------------
 
+/** Opens an attention item (executor gone, dispatch failed, no response…). `nodeId` absent = about the whole run. */
 export function markNeedsHuman(run: SopRun, nodeId: string | undefined, reason: string, now: string): SopTransition {
-  requireStatus(run, ["running", "paused"]);
-  const next = touch({ ...run, status: "needs_human", statusReason: reason, attentionNode: nodeId }, now);
+  requireStatus(run, ["running", "paused", "needs_human"]);
+  if (nodeId) nodeOf(run, nodeId);
+  const item: Attention = { id: attentionId(run, now), ...(nodeId ? { nodeId } : {}), reason, at: now };
+  const next = touch(withAttention(run, [...run.attention, item]), now);
   return { run: next, effects: [{ kind: "needs_human", nodeId, reason }], events: [ev(next, now, "error", "run.needs_human", reason, nodeId)] };
 }
 
@@ -303,70 +335,114 @@ export type Intervention =
   | { action: "reassign"; nodeId: string; executor: Executor }
   | { action: "complete"; nodeId: string; note: string }
   | { action: "skip"; nodeId: string }
+  /** Clears run-level attention items (not about a node), review-closure-2 Y4. */
+  | { action: "continue" }
   | { action: "abort" };
 
-/** The user's reply in the run's session (重试 / 交给 X / 标记完成 / 跳过 / 中止运行). The plugin checks the reply first. */
+/**
+ * The user's reply in the run's session (重试 / 交给 X / 标记完成 / 跳过 / 继续 / 中止运行); the plugin checks the
+ * reply first. Only the attention item the action is about is cleared (review-closure-2 X1).
+ */
 export function intervene(run: SopRun, input: Intervention, now: string): SopTransition {
   requireStatus(run, ["running", "paused", "needs_human"]);
   if (input.action === "abort") return abortSopRun(run, now);
+  if (input.action === "continue") {
+    const left = run.attention.filter((a) => a.nodeId);
+    if (left.length === run.attention.length) fail("没有需要「继续」的事项");
+    const next = touch(withAttention(run, left), now);
+    return advance(next, now, [], [ev(next, now, "info", "run.continued", "按你的决定继续")]);
+  }
   const node = nodeOf(run, input.nodeId);
   const state = run.nodes[node.id]!;
-  const resumed: SopRun = run.status === "needs_human" ? { ...run, status: "running", statusReason: undefined, attentionNode: undefined, pendingRework: undefined } : run;
+  const about = (a: Attention) => a.nodeId === node.id || (a.rework?.targets.includes(node.id) ?? false);
+  const item = run.attention.find(about);
+  const rest = run.attention.filter((a) => a !== item);
+
   // A rework stopped at the limit: 「重试」 or 「交给 X」 carries it out with fresh counters.
-  const pending = run.pendingRework;
-  if (pending && (input.action === "retry" || input.action === "reassign") && (input.nodeId === pending.from || pending.targets.includes(input.nodeId))) {
-    if (input.action === "reassign" && !pending.targets.includes(input.nodeId)) fail(`「交给」要指定被打回的节点：${pending.targets.map((t) => nodeOf(run, t).name).join("、")}`);
-    let next = resumed;
-    if (input.action === "reassign") {
-      if (input.executor.type !== "session") fail(`「${node.name}」只能交给它工作区里的会话`);
-      next = { ...next, assignments: { ...next.assignments, [input.nodeId]: input.executor } };
-    }
-    for (const t of pending.targets) next = setNode(next, t, { rejects: 0 });
-    return sendBack(next, nodeOf(run, pending.from), pending.targets, pending.feedback, now, "按你的决定");
+  if (item?.rework && (input.action === "retry" || input.action === "reassign")) {
+    if (input.action === "reassign" && !item.rework.targets.includes(node.id)) fail(`「交给」要指定被打回的节点：${item.rework.targets.map((t) => nodeOf(run, t).name).join("、")}`);
+    let next = withAttention(run, rest);
+    if (input.action === "reassign") next = { ...next, assignments: { ...next.assignments, [node.id]: sessionOnly(node, input.executor) } };
+    for (const t of item.rework.targets) next = setNode(next, t, { rejects: 0 });
+    return sendBack(next, nodeOf(run, item.nodeId!), item.rework.targets, item.rework.feedback, now, "按你的决定");
   }
+  if (state.status === "done" || state.status === "skipped") fail(`「${node.name}」已经结束`);
+  const cleared = withAttention(run, rest);
   switch (input.action) {
     case "retry": {
       if (!node.workspace) fail(`「${node.name}」是人工节点，不需要重试`);
-      if (state.status === "done" || state.status === "skipped") fail(`「${node.name}」已经结束`);
+      if (state.status === "pending") fail(`「${node.name}」还没轮到，不需要重试`);
       // A fresh attempt: the reject counter starts over so the run can go on after the user's decision.
-      const next = setNode(resumed, node.id, { status: "ready", rejects: 0 });
+      const next = setNode(cleared, node.id, { status: "ready", rejects: 0 });
       return { run: touch(next, now), effects: [{ kind: "node_ready", nodeId: node.id }], events: [ev(next, now, "info", "node.retry", `重试「${node.name}」`, node.id)] };
     }
     case "reassign": {
-      if (!node.workspace || input.executor.type !== "session") fail(`「${node.name}」只能交给它工作区里的会话`);
-      if (state.status === "done" || state.status === "skipped") fail(`「${node.name}」已经结束`);
-      const next = setNode({ ...resumed, assignments: { ...resumed.assignments, [node.id]: input.executor } }, node.id, { status: "ready", rejects: 0 });
-      const who = input.executor.type === "session" ? input.executor.title ?? input.executor.agentId : "";
-      return { run: touch(next, now), effects: [{ kind: "node_ready", nodeId: node.id }], events: [ev(next, now, "info", "node.reassigned", `「${node.name}」交给 ${who}`, node.id)] };
+      const executor = sessionOnly(node, input.executor);
+      const who = executor.type === "session" ? executor.title ?? executor.agentId : "";
+      const assigned: SopRun = { ...cleared, assignments: { ...cleared.assignments, [node.id]: executor } };
+      // Not reached yet: only the executor changes; it starts when its upstream is done (review-closure-2 X2).
+      if (state.status === "pending") return { run: touch(assigned, now), effects: [], events: [ev(assigned, now, "info", "node.reassigned", `「${node.name}」以后交给 ${who}`, node.id)] };
+      const next = setNode(assigned, node.id, { status: "ready", rejects: 0 });
+      const stop: SopEffect[] = state.status === "running" && run.assignments[node.id]?.type === "session" ? [{ kind: "stop", agentIds: [(run.assignments[node.id] as { agentId: string }).agentId] }] : [];
+      return { run: touch(next, now), effects: [...stop, { kind: "node_ready", nodeId: node.id }], events: [ev(next, now, "info", "node.reassigned", `「${node.name}」交给 ${who}`, node.id)] };
     }
     case "complete": {
-      if (state.status === "done" || state.status === "skipped") fail(`「${node.name}」已经结束`);
       if (!input.note.trim()) fail("标记完成要写说明");
-      const done = setNode(resumed, node.id, { status: "done", manual: true, summary: input.note, feedback: undefined, endedAt: now });
+      const done = setNode(cleared, node.id, { status: "done", manual: true, summary: input.note, feedback: undefined, endedAt: now });
       return advance(done, now, [], [ev(done, now, "warn", "node.completed_manually", `「${node.name}」由你标记完成：${input.note}`, node.id)]);
     }
     case "skip": {
       if (!node.optional) fail(`「${node.name}」不是可选节点，不能跳过`);
-      if (state.status === "done" || state.status === "skipped") fail(`「${node.name}」已经结束`);
-      const skipped = setNode(resumed, node.id, { status: "skipped", endedAt: now });
+      const skipped = setNode(cleared, node.id, { status: "skipped", endedAt: now });
       return advance(skipped, now, [], [ev(skipped, now, "warn", "node.skipped", `跳过「${node.name}」`, node.id)]);
     }
   }
 }
 
+function sessionOnly(node: SopNode, executor: Executor): Executor {
+  if (!node.workspace || executor.type !== "session") fail(`「${node.name}」只能交给它工作区里的会话`);
+  return executor;
+}
+
+/**
+ * Changing a running run's snapshot (F-CHAT-11): only existing nodes may change — no nodes added or removed and
+ * no workspace moved, because workspaces cannot be created while runs are open (review-closure-2 X8).
+ */
+export function runtimeChangeProblems(run: SopRun, next: SopFile): string[] {
+  const before = new Map(run.sop.snapshot.nodes.map((n) => [n.id, n]));
+  const after = new Map(next.nodes.map((n) => [n.id, n]));
+  const problems: string[] = [];
+  for (const id of after.keys()) if (!before.has(id)) problems.push(`运行中不能新增节点「${after.get(id)!.name}」：请在运行结束后升级工程的流程`);
+  for (const [id, n] of before) {
+    const m = after.get(id);
+    if (!m) problems.push(`运行中不能删除节点「${n.name}」`);
+    else if ((n.workspace?.path ?? "") !== (m.workspace?.path ?? "")) problems.push(`运行中不能改「${n.name}」的工作区目录`);
+  }
+  return problems;
+}
+
+export function applyRuntimeChange(run: SopRun, next: SopFile, now: string): SopTransition {
+  requireStatus(run, ["running", "paused", "needs_human"]);
+  const problems = runtimeChangeProblems(run, next);
+  if (problems.length) fail(problems.join("；"));
+  const changed = touch({ ...run, sop: { ...run.sop, snapshot: next } }, now);
+  return advance(changed, now, [], [ev(changed, now, "info", "run.sop_changed", "已按你的确认修改这次运行的流程")]);
+}
+
 export function pauseSopRun(run: SopRun, now: string): SopTransition {
-  requireStatus(run, ["running"]);
+  requireStatus(run, ["running", "needs_human"]);
   const next = touch({ ...run, status: "paused" }, now);
   return { run: next, effects: [{ kind: "stop", agentIds: runningAgents(run) }], events: [ev(next, now, "info", "run.paused", "运行已暂停")] };
 }
 
 export function resumeSopRun(run: SopRun, now: string): SopTransition {
   requireStatus(run, ["paused"]);
-  const next = touch({ ...run, status: "running" }, now);
+  const next = touch({ ...run, status: run.attention.length ? "needs_human" : "running" }, now);
   // Nodes that were running when paused had their turns stopped: dispatch them again.
   const effects: SopEffect[] = [];
   let out = next;
-  for (const n of run.sop.snapshot.nodes) if (run.nodes[n.id]?.status === "running") {
+  const locked = lockedNodes(run);
+  for (const n of run.sop.snapshot.nodes) if (run.nodes[n.id]?.status === "running" && !locked.has(n.id)) {
     out = setNode(out, n.id, { status: "ready" });
     effects.push({ kind: "node_ready", nodeId: n.id });
   }
@@ -375,13 +451,17 @@ export function resumeSopRun(run: SopRun, now: string): SopTransition {
 
 export function abortSopRun(run: SopRun, now: string): SopTransition {
   requireStatus(run, ["running", "paused", "needs_human"]);
-  const next = touch({ ...run, status: "aborted", endedAt: now, attentionNode: undefined, pendingRework: undefined }, now);
+  const next = touch({ ...run, status: "aborted", endedAt: now, attention: [] }, now);
   return { run: next, effects: [{ kind: "stop", agentIds: runningAgents(run) }], events: [ev(next, now, "warn", "run.aborted", "运行已中止")] };
 }
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+function attentionId(run: SopRun, now: string): string {
+  return `A-${now.replace(/\D/g, "").slice(-12)}-${run.attention.length + 1}`;
+}
 
 function runningAgents(run: SopRun): string[] {
   const ids = new Set<string>();

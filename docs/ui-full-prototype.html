@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Team Workflow · 完整可交互原型（PRD 1.2 / CR-004）</title>
+<style>
+  :root {
+    /* Paseo dark (teal) token，与 ui-prototype.html / ui-sop-prototype.html 相同 */
+    --surface0: #181B1A; --surface1: #1E2120; --surface2: #272A29; --surface3: #434645;
+    --sidebar: #141716; --fg: #FAFAFA; --fg-muted: #A1A5A4; --fg-dim: #717574;
+    --border: #252B2A; --border-accent: #2F3534;
+    --accent: #20744A; --accent-bright: #7CCBA0;
+    --success: #6CB17B; --danger: #D8847B; --warning: #C09664;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--surface0); color: var(--fg); font-family: var(--font); font-size: 13px; line-height: 1.5; overflow: hidden; }
+  button, input, select, textarea { font-family: inherit; font-size: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 2px; border-radius: 6px; }
+  a { color: var(--accent-bright); }
+  .shell { display: flex; height: 100vh; }
+  .sidebar { width: 200px; flex: 0 0 200px; background: var(--sidebar); border-right: 1px solid var(--border); padding: 12px 8px; overflow-y: auto; display: flex; flex-direction: column; }
+  .sb-title { font-weight: 600; padding: 4px 8px 10px; }
+  .sb-label { font-size: 10.5px; letter-spacing: .7px; color: var(--fg-dim); padding: 12px 8px 6px; font-weight: 600; }
+  .nav { display: flex; align-items: center; gap: 8px; padding: 7px 9px; border-radius: 8px; color: var(--fg-muted); border: 0; background: transparent; width: 100%; text-align: left; font-size: 12.5px; min-height: 36px; }
+  .nav:hover { background: var(--surface1); color: var(--fg); }
+  .nav.on { background: var(--surface2); color: var(--fg); box-shadow: inset 0 0 0 1px var(--border-accent); }
+  .nav .count { margin-left: auto; font-size: 10.5px; color: var(--fg-dim); }
+  .nav .count.hot { color: #eaf6ef; background: var(--accent); border-radius: 999px; padding: 0 6px; }
+  .nav .count.warn { color: #1b1408; background: var(--warning); border-radius: 999px; padding: 0 6px; }
+  .nav .count.bad { color: #1b0f0e; background: var(--danger); border-radius: 999px; padding: 0 6px; }
+  .sb-foot { margin-top: auto; border-top: 1px solid var(--border); padding-top: 8px; }
+  .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .topbar { min-height: 56px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 12px; padding: 8px 18px; flex-wrap: wrap; }
+  .tb-title { font-size: 14px; font-weight: 600; }
+  .tb-sub { font-size: 11.5px; color: var(--fg-muted); }
+  .tb-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .proj { height: 30px; border-radius: 7px; border: 1px solid var(--border-accent); background: var(--surface1); padding: 0 8px; font-size: 12px; color: var(--fg-muted); }
+  .ver { font-size: 11px; border: 1px solid var(--border-accent); border-radius: 999px; padding: 3px 9px; color: var(--fg-muted); background: transparent; }
+  .ver.new { color: #eaf6ef; background: var(--accent); border-color: transparent; }
+  .btn { height: 34px; padding: 0 12px; border-radius: 7px; border: 1px solid var(--border-accent); background: var(--surface1); color: var(--fg); font-size: 12.5px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .btn:hover { background: var(--surface2); }
+  .btn.primary { background: var(--accent); border-color: transparent; color: #eaf6ef; font-weight: 500; }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--fg-muted); }
+  .btn.danger { color: var(--danger); border-color: #4a312e; }
+  .btn.sm { height: 28px; padding: 0 9px; font-size: 12px; }
+  .btn[disabled] { opacity: .45; cursor: not-allowed; }
+  .badge { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border-accent); color: var(--fg-muted); white-space: nowrap; }
+  .badge.accent { color: var(--accent-bright); border-color: var(--accent); }
+  .badge.ok { color: var(--success); border-color: #2f4a37; }
+  .badge.warn { color: var(--warning); border-color: #4a3d2e; }
+  .badge.danger { color: var(--danger); border-color: #4a312e; }
+  .content { flex: 1; overflow-y: auto; min-height: 0; }
+  .pad { padding: 16px 18px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .muted { color: var(--fg-muted); } .dim { color: var(--fg-dim); } .mono { font-family: var(--mono); font-size: 12px; }
+  .card { border: 1px solid var(--border); background: var(--surface1); border-radius: 10px; padding: 12px 14px; }
+  .card + .card { margin-top: 10px; }
+  .h2 { font-size: 15px; font-weight: 600; margin: 0 0 4px; }
+  .h3 { font-size: 13px; font-weight: 600; margin: 0 0 6px; }
+  .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin: 10px 0 12px; flex-wrap: wrap; }
+  .tab { border: 0; background: transparent; color: var(--fg-muted); padding: 8px 12px; border-bottom: 2px solid transparent; font-size: 12.5px; min-height: 36px; }
+  .tab.on { color: var(--fg); border-bottom-color: var(--accent-bright); }
+  .seg { display: inline-flex; border: 1px solid var(--border-accent); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; background: transparent; color: var(--fg-muted); padding: 6px 14px; min-height: 32px; font-size: 12.5px; }
+  .seg button.on { background: var(--surface2); color: var(--fg); }
+  .input { height: 34px; border-radius: 7px; border: 1px solid var(--border-accent); background: var(--surface0); padding: 0 10px; color: var(--fg); min-width: 0; }
+  textarea.input { height: 80px; padding: 8px 10px; resize: vertical; }
+  .input.err { border-color: var(--danger); }
+  .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+  .field label { font-size: 12px; color: var(--fg-muted); }
+  .hint { font-size: 11.5px; color: var(--fg-dim); }
+  .hint.err { color: var(--danger); }
+  .banner { border-radius: 9px; padding: 9px 12px; font-size: 12.5px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .banner.warn { background: #2a241b; border: 1px solid #4a3d2e; color: #e6cfae; }
+  .banner.err { background: #2b1f1d; border: 1px solid #4a312e; color: #f0c2bc; }
+  .banner.ok { background: #1c2a21; border: 1px solid #2f4a37; color: #bfe3cb; }
+  .banner.info { background: var(--surface1); border: 1px solid var(--border-accent); color: var(--fg-muted); }
+  .split { display: flex; height: 100%; min-height: 0; }
+  .list { width: 270px; flex: 0 0 270px; border-right: 1px solid var(--border); padding: 12px 10px; overflow-y: auto; }
+  .list .sec { font-size: 10.5px; color: var(--fg-dim); letter-spacing: .6px; font-weight: 600; margin: 12px 4px 6px; }
+  .item { border: 1px solid transparent; border-radius: 9px; padding: 8px 10px; cursor: pointer; margin-bottom: 4px; min-height: 52px; }
+  .item:hover { background: var(--surface1); }
+  .item.on { background: var(--surface2); border-color: var(--border-accent); }
+  .item .nm { font-weight: 600; font-size: 12.5px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .item .ds { font-size: 11px; color: var(--fg-dim); margin-top: 3px; display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+  .detail { flex: 1; min-width: 0; padding: 14px 18px; overflow-y: auto; }
+  .graph { position: relative; border: 1px solid var(--border); border-radius: 10px; overflow: auto; background: radial-gradient(circle at 1px 1px, #232726 1px, transparent 0) 0 0 / 22px 22px, var(--surface0); }
+  .world { position: relative; }
+  .world svg { position: absolute; inset: 0; pointer-events: none; }
+  .node { position: absolute; width: 160px; min-height: 76px; border-radius: 10px; border: 1px solid var(--border-accent); background: var(--surface1); padding: 8px 10px; cursor: pointer; }
+  .node:hover { border-color: var(--fg-dim); }
+  .node.human { border-left: 3px solid var(--accent-bright); }
+  .node.opt { border-style: dashed; }
+  .node.sel { border-color: var(--accent-bright); box-shadow: 0 0 0 1px var(--accent-bright); background: var(--surface2); }
+  .node .t { font-weight: 600; font-size: 12.5px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .node .dir { font-family: var(--mono); font-size: 11px; color: var(--fg-muted); }
+  .node .who { font-size: 11px; color: var(--fg-dim); }
+  .node .st { font-size: 11px; display: flex; align-items: center; gap: 5px; margin-top: 3px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; background: var(--fg-dim); flex: 0 0 7px; }
+  .dot.run { background: var(--warning); animation: pulse 1.4s infinite; }
+  .dot.ok { background: var(--success); } .dot.me { background: var(--accent-bright); } .dot.bad { background: var(--danger); } .dot.q { background: transparent; border: 1px dashed var(--fg-dim); }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .drawer { border: 1px solid var(--border); border-radius: 10px; background: var(--surface1); padding: 12px 14px; margin-top: 12px; }
+  .kv { display: grid; grid-template-columns: 96px 1fr; gap: 6px 12px; font-size: 12.5px; }
+  .kv .k { color: var(--fg-dim); }
+  .tree { font-family: var(--mono); font-size: 12px; background: var(--surface0); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; }
+  .tree .ln { display: flex; gap: 12px; padding: 2px 0; align-items: baseline; }
+  .tree .p { white-space: pre; min-width: 230px; }
+  .tree .w { font-family: var(--font); color: var(--accent-bright); font-size: 12px; min-width: 80px; }
+  .tree .r { font-family: var(--font); color: var(--fg-dim); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  pre.code { position: relative; background: var(--surface2); border-radius: 9px; padding: 12px 14px; font-family: var(--mono); font-size: 12px; white-space: pre; overflow: auto; margin: 6px 0 10px; }
+  .copy { position: absolute; top: 6px; right: 6px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+  .mcard { border: 1px solid var(--border); background: var(--surface1); border-radius: 10px; padding: 12px 14px; cursor: pointer; display: flex; flex-direction: column; gap: 6px; min-height: 120px; }
+  .mcard:hover { border-color: var(--border-accent); background: var(--surface2); }
+  .mcard.on { border-color: var(--accent-bright); }
+  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .stat { border: 1px solid var(--border); border-radius: 10px; background: var(--surface1); padding: 10px 14px; }
+  .stat .v { font-size: 20px; font-weight: 600; }
+  .stat .l { font-size: 11.5px; color: var(--fg-dim); }
+  .steps { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+  .step { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--fg-dim); padding: 4px 10px 4px 4px; border-radius: 999px; }
+  .step .n { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--border-accent); display: inline-flex; align-items: center; justify-content: center; font-size: 11.5px; }
+  .step.on { color: var(--fg); } .step.on .n { background: var(--accent); border-color: transparent; color: #eaf6ef; }
+  .step.done { color: var(--fg-muted); } .step.done .n { color: var(--success); border-color: #2f4a37; }
+  .vsteps { width: 220px; flex: 0 0 220px; border-right: 1px solid var(--border); padding: 14px 10px; }
+  .vsteps .step { width: 100%; padding: 8px 10px; border-radius: 8px; cursor: pointer; min-height: 40px; }
+  .vsteps .step:hover { background: var(--surface1); }
+  .vsteps .step.cur { background: var(--surface2); }
+  .wiz { max-width: 1060px; margin: 0 auto; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .chk { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 9px; margin-bottom: 6px; min-height: 44px; }
+  .chk input[type=checkbox], .chk input[type=radio] { width: 18px; height: 18px; accent-color: var(--accent); }
+  .chk .grow { flex: 1; min-width: 0; }
+  .chk .input { height: 28px; width: 140px; font-size: 12px; }
+  .prog .ln { display: flex; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 12.5px; }
+  .ic { width: 18px; text-align: center; }
+  .ic.ok { color: var(--success); } .ic.bad { color: var(--danger); } .ic.run { color: var(--warning); }
+  table.t { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.t th { text-align: left; color: var(--fg-dim); font-weight: 600; font-size: 11.5px; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  table.t td { padding: 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  table.t tr.rowx { cursor: pointer; } table.t tr.rowx:hover td { background: var(--surface1); } table.t tr.sel td { background: var(--surface2); }
+  .switch { width: 36px; height: 20px; border-radius: 999px; background: var(--surface3); border: 0; position: relative; padding: 0; flex: 0 0 36px; }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .15s; }
+  .switch.on { background: var(--accent); } .switch.on::after { left: 18px; }
+  .inspector { width: 380px; flex: 0 0 380px; border-left: 1px solid var(--border); padding: 14px 16px; overflow-y: auto; background: var(--surface0); }
+  .bar { height: 8px; border-radius: 999px; background: var(--surface2); overflow: hidden; }
+  .bar > span { display: block; height: 100%; background: var(--accent-bright); }
+  .bar.warn > span { background: var(--warning); }
+  /* Paseo 会话示意 */
+  .paseo { display: flex; height: 100%; }
+  .p-side { width: 240px; flex: 0 0 240px; background: var(--sidebar); border-right: 1px solid var(--border); padding: 12px 10px; font-size: 12px; overflow-y: auto; }
+  .p-side .ws { padding: 6px 8px; border-radius: 7px; color: var(--fg-muted); display: flex; gap: 6px; align-items: center; cursor: pointer; }
+  .p-side .ws:hover { background: var(--surface1); }
+  .p-side .ws.on { background: var(--surface2); color: var(--fg); }
+  .p-chat { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .p-head { border-bottom: 1px solid var(--border); padding: 10px 16px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .p-tl { flex: 1; overflow-y: auto; padding: 16px; }
+  .p-inner { display: flex; flex-direction: column; gap: 12px; max-width: 860px; margin: 0 auto; }
+  .msg { max-width: 92%; font-size: 13px; line-height: 1.6; }
+  .msg.u { align-self: flex-end; background: var(--surface2); border-radius: 12px; padding: 8px 12px; }
+  .msg.a { align-self: flex-start; }
+  .msg .who { font-size: 11px; color: var(--fg-dim); margin-bottom: 2px; }
+  .tcard { border: 1px solid var(--border-accent); border-left: 3px solid var(--accent-bright); background: var(--surface1); border-radius: 10px; padding: 10px 14px; font-size: 12.5px; }
+  .tcard.warn { border-left-color: var(--warning); } .tcard.bad { border-left-color: var(--danger); } .tcard.ok { border-left-color: var(--success); }
+  .tcard .tt { font-size: 13px; font-weight: 600; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+  .tcard .src { font-size: 11px; color: var(--fg-dim); font-weight: 400; }
+  .tcard ol, .tcard ul { margin: 4px 0; padding-left: 20px; }
+  .tcard .ops { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
+  .diff-add { color: var(--success); } .diff-del { color: var(--danger); text-decoration: line-through; } .diff-mod { color: var(--warning); }
+  .composer { border-top: 1px solid var(--border); padding: 10px 16px; }
+  .composer .inner { max-width: 860px; margin: 0 auto; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .chip { border: 1px solid var(--accent); color: var(--accent-bright); background: transparent; border-radius: 999px; padding: 5px 12px; font-size: 12.5px; min-height: 32px; }
+  .chip:hover { background: #1c2a21; }
+  .composer .box { border: 1px solid var(--border-accent); border-radius: 10px; padding: 10px 12px; color: var(--fg-dim); background: var(--surface1); }
+  .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 16px; }
+  .modal { width: 560px; max-width: 100%; max-height: 90vh; overflow-y: auto; background: var(--surface1); border: 1px solid var(--border-accent); border-radius: 12px; padding: 16px 18px; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--surface2); border: 1px solid var(--border-accent); border-radius: 10px; padding: 10px 16px; z-index: 70; font-size: 12.5px; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+  .menu { position: relative; display: inline-block; }
+  .proto { position: fixed; right: 12px; bottom: 12px; z-index: 60; }
+  .proto summary { list-style: none; cursor: pointer; background: #2c2240; color: #d9c9ff; border: 1px solid #4b3d6b; border-radius: 999px; padding: 6px 12px; font-size: 12px; }
+  .proto[open] .pl { display: flex; }
+  .pl { display: none; flex-direction: column; gap: 1px; background: #1e1a28; border: 1px solid #4b3d6b; border-radius: 10px; padding: 8px; margin-bottom: 6px; max-height: 72vh; overflow: auto; width: 250px; }
+  .pl a { color: #d9c9ff; text-decoration: none; font-size: 12px; padding: 4px 6px; border-radius: 6px; }
+  .pl a:hover { background: #2c2240; }
+  .pl .lb { font-size: 10.5px; color: #8f80b3; padding: 6px 6px 2px; }
+  .pl button { margin-top: 6px; }
+  .back { display: none; }
+  @media (max-width: 760px) {
+    .sidebar, .p-side, .vsteps { display: none; }
+    .list { width: 100%; flex-basis: auto; border-right: 0; }
+    .split.show-detail .list { display: none; }
+    .split:not(.show-detail) .detail { display: none; }
+    .inspector { position: fixed; inset: 0; width: auto; z-index: 40; }
+    .back { display: inline-flex; }
+    .two, .stats { grid-template-columns: 1fr; }
+    .tree .p { min-width: 150px; } .tree .r { display: none; }
+    table.t thead { display: none; } table.t tr { display: block; border: 1px solid var(--border); border-radius: 10px; margin-bottom: 8px; } table.t td { display: block; border: 0; padding: 4px 10px; }
+    table.t td[data-l]::before { content: attr(data-l) "："; color: var(--fg-dim); }
+    .topbar { padding: 8px 12px; } .pad { padding: 12px; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <nav class="sidebar" id="sidebar" aria-label="Team Workflow 导航"></nav>
+  <main class="main" id="main"></main>
+</div>
+<div id="layer"></div>
+<details class="proto" id="proto">
+  <div class="pl" id="protoList"></div>
+  <summary>原型导航 ▾</summary>
+</details>
+
+<script>
+"use strict";
+/* =====================================================================
+   数据
+   ===================================================================== */
+const N = (o) => Object.assign({ dep: [], rej: [], steps: [], ro: [], checklist: [] }, o);
+const SW_NODES = [
+  N({ id: "prd", name: "需求与 PRD", dir: "requirements", title: "需求", role: "产品经理", approval: true, rej: ["prd"], does: "需求整理、PRD、验收标准", dnot: "写代码、UI 设计、接口定义、测试报告", steps: ["整理需求要点", "写功能编号与验收标准", "更新版本号与变更记录"], out: "PRD.md", done: "本需求涉及的功能都有编号和可验证的验收标准", checklist: ["版本号加 0.1", "变更记录已写明本次改动"] }),
+  N({ id: "design", name: "UI/UX 设计", dir: "design", title: "设计", role: "UI/UX 设计师", approval: true, dep: ["prd"], rej: ["prd", "design"], does: "交互流程、页面设计说明、可点击原型", dnot: "写代码、改需求", ro: ["requirements"], steps: ["梳理交互流程", "写页面设计说明", "做可点击原型"], out: "ui-spec.md、prototype.html", done: "原型能点通主流程" }),
+  N({ id: "api", name: "接口约定", dir: "api", title: "接口", role: "后台开发", dep: ["prd"], does: "接口定义、错误码、数据结构", dnot: "写实现代码、改需求", ro: ["requirements"], steps: ["列接口", "写 openapi.yaml", "写错误码"], out: "openapi.yaml", done: "每个页面用到的接口都有定义" }),
+  N({ id: "backend", name: "后台开发", dir: "code/backend", title: "后台", role: "后台开发", dep: ["design", "api"], does: "后台接口与服务代码、单元测试", dnot: "需求文档、UI 设计、修改接口约定、其它端代码", ro: ["requirements", "design", "api"], steps: ["实现接口", "写单元测试", "本地自测"], out: "（代码）", done: "接口都已实现，单元测试通过", checklist: ["单元测试通过", "没有修改本目录以外的文件"] }),
+  N({ id: "ios", name: "iOS 开发", dir: "code/ios", title: "iOS", role: "iOS 开发", opt: true, dep: ["design", "api"], does: "iOS 代码、单元测试", dnot: "需求文档、UI 设计、其它端代码", ro: ["requirements", "design", "api"], steps: ["实现页面", "对接接口", "写单元测试"], out: "（代码）", done: "编译通过、单测通过", checklist: ["编译通过", "单元测试通过"] }),
+  N({ id: "android", name: "Android 开发", dir: "code/android", title: "Android", role: "Android 开发", opt: true, dep: ["design", "api"], does: "Android 代码、单元测试", dnot: "需求文档、UI 设计、其它端代码", ro: ["requirements", "design", "api"], steps: ["实现页面", "对接接口", "写单元测试"], out: "（代码）", done: "编译通过、单测通过", checklist: ["编译通过", "单元测试通过"] }),
+  N({ id: "harmony", name: "HarmonyOS 开发", dir: "code/harmony", title: "HarmonyOS", role: "HarmonyOS 开发", opt: true, dep: ["design", "api"], does: "HarmonyOS 代码", dnot: "需求文档、其它端代码", ro: ["requirements", "design", "api"], steps: ["实现页面", "对接接口"], out: "（代码）", done: "编译通过" }),
+  N({ id: "admin-web", name: "管理后台前端", dir: "code/admin-web", title: "管理后台", role: "前端开发", opt: true, dep: ["design", "api"], does: "管理后台前端代码", dnot: "需求文档、其它端代码", ro: ["requirements", "design", "api"], steps: ["实现页面", "对接接口"], out: "（代码）", done: "构建通过" }),
+  N({ id: "test", name: "测试", dir: "test", title: "测试", role: "测试", dep: ["backend", "ios", "android", "harmony", "admin-web"], rej: ["backend", "ios", "android", "harmony", "admin-web"], does: "测试用例、测试执行、测试报告、bug 清单", dnot: "改代码、改需求、改设计", ro: ["requirements", "design", "api", "code"], steps: ["按验收标准写用例", "执行测试", "写报告，用 workflow_report_bugs 提交 bug"], out: "cases.md、report.md、bugs.md", done: "P0/P1 清零", checklist: ["每条验收标准都有用例", "P0 / P1 已清零"] }),
+  N({ id: "release", name: "上线确认", human: true, role: "项目负责人", dep: ["test"], does: "", out: "", done: "负责人确认上线" }),
+];
+const SOPS = {
+  sw: { key: "sw", id: "kinyo/software-multiplatform", name: "软件开发（多端）", ver: "1.0.0", cat: "软件开发", src: "内置", group: "内置", maxRejects: 5, desc: "需求与 PRD（人工确认）→ UI/UX 设计（人工确认）‖ 接口约定 → 后台 / iOS / Android 等多端并行开发 → 测试 → 修复回归 → 上线确认", nodes: SW_NODES },
+  rc: { key: "rc", id: "zhangsan/requirement-change", name: "需求变更流程", ver: "1.0.1", cat: "软件开发", src: "来自对话", group: "自建", by: "张三", maxRejects: 3, desc: "需求与 PRD（人工确认）→ UI/UX 设计（人工确认）→ 开发 → 验证 → 上线确认", nodes: [
+    N({ id: "prd", name: "需求与 PRD", dir: "requirements", title: "需求", role: "产品经理", approval: true, does: "需求整理、PRD", dnot: "写代码", steps: ["整理需求", "写 PRD"], out: "PRD.md", done: "验收标准齐全" }),
+    N({ id: "design", name: "UI/UX 设计", dir: "design", title: "设计", role: "设计师", approval: true, dep: ["prd"], rej: ["prd", "design"], does: "设计说明、原型", dnot: "写代码", ro: ["requirements"], steps: ["设计说明", "原型"], out: "ui-spec.md", done: "原型能点通" }),
+    N({ id: "dev", name: "开发", dir: "code/app", title: "App", role: "开发", dep: ["design"], does: "App 代码", dnot: "改需求", ro: ["requirements", "design"], steps: ["实现", "单测"], out: "（代码）", done: "测试通过" }),
+    N({ id: "verify", name: "验证", dir: "test", title: "测试", role: "测试", dep: ["dev"], rej: ["dev"], does: "验证、报告", dnot: "改代码", ro: ["requirements", "code"], steps: ["验证"], out: "report.md", done: "无 P0/P1" }),
+    N({ id: "ok", name: "上线确认", human: true, role: "需求负责人", dep: ["verify"], does: "", out: "", done: "确认上线" }),
+  ] },
+  wx: { key: "wx", id: "lisi/wechat-article", name: "公众号文章生产", ver: "0.3.0", cat: "非开发", src: "来自对话", group: "自建", by: "李四", maxRejects: 3, desc: "选题（人工确认）→ 写作 → 排版 → 发布确认", nodes: [
+    N({ id: "topic", name: "选题", dir: "选题", title: "选题", role: "编辑", approval: true, does: "选题、提纲", dnot: "写正文", steps: ["收集热点", "定提纲"], out: "提纲.md", done: "提纲确认" }),
+    N({ id: "write", name: "写作", dir: "写作", title: "写作", role: "写手", dep: ["topic"], does: "正文写作", dnot: "排版", ro: ["选题"], steps: ["写初稿", "自查"], out: "正文.md", done: "字数 2000 以上" }),
+    N({ id: "layout", name: "排版", dir: "排版", title: "排版", role: "排版", dep: ["write"], rej: ["write"], does: "排版、配图", dnot: "改正文", ro: ["写作"], steps: ["排版", "配图"], out: "成稿.html", done: "预览无误" }),
+    N({ id: "publish", name: "发布确认", human: true, role: "主编", dep: ["layout"], does: "", out: "", done: "确认发布" }),
+  ] },
+  novel: { key: "novel", id: "content/novel", name: "小说写作", ver: "1.2.0", cat: "非开发", src: "云端", group: "自建", by: "内容部", unreviewed: true, maxRejects: 3, desc: "大纲 → 人物设定 → 章节写作 → 审校 → 定稿确认", nodes: [
+    N({ id: "outline", name: "大纲", dir: "大纲", title: "大纲", role: "作者", does: "故事大纲", dnot: "写正文", steps: ["主线", "分章"], out: "大纲.md", done: "分章完整" }),
+    N({ id: "chars", name: "人物设定", dir: "人物", title: "人物", role: "作者", dep: ["outline"], does: "人物小传", dnot: "写正文", ro: ["大纲"], steps: ["主要人物"], out: "人物.md", done: "主要人物齐全" }),
+    N({ id: "chapters", name: "章节写作", dir: "正文", title: "正文", role: "作者", dep: ["chars"], does: "按大纲逐章写作，每章 3000～5000 字", dnot: "改大纲", ro: ["大纲", "人物"], steps: ["逐章写作"], out: "第N章.md", done: "全部章节完成" }),
+    N({ id: "proof", name: "审校", dir: "审校", title: "审校", role: "编辑", dep: ["chapters"], rej: ["chapters"], does: "审校意见", dnot: "直接改正文", ro: ["正文"], steps: ["通读", "意见"], out: "审校意见.md", done: "意见已处理" }),
+    N({ id: "final", name: "定稿确认", human: true, role: "主编", dep: ["proof"], does: "", out: "", done: "确认定稿" }),
+  ] },
+  hr: { key: "hr", id: "hr/onboarding", name: "入职办理", ver: "1.0.0", cat: "非开发", src: "导入", group: "自建", by: "李四", disabled: true, maxRejects: 3, desc: "资料收集 → 账号开通 → 入职确认", nodes: [
+    N({ id: "docs", name: "资料收集", dir: "资料", title: "资料", role: "人事", does: "收集入职资料", dnot: "开通账号", steps: ["收集"], out: "资料清单.md", done: "资料齐全" }),
+    N({ id: "acct", name: "账号开通", dir: "账号", title: "账号", role: "行政", dep: ["docs"], does: "开通邮箱、门禁", dnot: "改资料", steps: ["开通"], out: "账号.md", done: "账号可用" }),
+    N({ id: "hrok", name: "入职确认", human: true, role: "人事主管", dep: ["acct"], does: "", out: "", done: "确认入职" }),
+  ] },
+};
+const DRAFTS = [{ key: "draft1", name: "发版检查（草稿）", ago: "3 天前" }];
+
+let CLOUD = [
+  { key: "c-sw", name: "软件开发（多端）", ver: "1.1.0", cat: "软件开发", n: 11, w: 9, au: "yekong", up: "12-26", st: "有更新", local: "sw", note: "+ 节点「性能测试」；− 管理后台前端；测试职责增加接口回归" },
+  { key: "c-novel", name: "小说写作", ver: "1.3.0", cat: "非开发", n: 6, w: 5, au: "内容部", up: "12-25", st: "有更新", local: "novel", note: "+ 节点「封面文案」；~ 章节写作每章字数 3000～5000 → 2500～4000" },
+  { key: "c-trade", name: "外贸开发信", ver: "0.9.0", cat: "非开发", n: 5, w: 4, au: "外贸部", up: "12-22" },
+  { key: "c-shop", name: "电商售后补发", ver: "0.4.0", cat: "非开发", n: 7, w: 3, au: "电商部", up: "12-20" },
+  { key: "c-mini", name: "小程序开发", ver: "0.6.0", cat: "软件开发", n: 7, w: 5, au: "研发中心", up: "12-15" },
+  { key: "c-hr-old", name: "入职办理（旧）", ver: "0.9.0", cat: "非开发", n: 4, w: 2, au: "人事行政", up: "12-01", st: "已下架" },
+];
+
+/* 工程：demo-shop 用「软件开发（多端）」选了 iOS、Android */
+const PROJECTS = {
+  demo: { key: "demo", name: "demo-shop", path: "~/workspace/demo-shop", sop: "sw", sopVer: "1.0.0", selected: ["ios", "android"], legacy: false },
+  jinyun: { key: "jinyun", name: "Jinyun-app", path: "~/workspace/Jinyun-app", legacy: true },
+};
+const projectNodes = () => SW_NODES.filter((n) => !n.opt || S.project.selected.includes(n.id)).map((n) => ({ ...n, dep: n.dep.filter((d) => !SW_NODES.find((x) => x.id === d)?.opt || S.project.selected.includes(d)), rej: n.rej.filter((d) => !SW_NODES.find((x) => x.id === d)?.opt || S.project.selected.includes(d)) }));
+
+let SESSIONS = [
+  { id: "root-1", name: "总控-1", ws: "", engine: "claude · Opus 5.5", ok: true },
+  { id: "req-1", name: "需求-1", ws: "requirements", engine: "claude · Opus 5.5", ok: true },
+  { id: "api-1", name: "接口-1", ws: "api", engine: "claude · Sonnet 5.5", ok: true },
+  { id: "be-1", name: "后台-1", ws: "code/backend", engine: "claude · Sonnet 5.5", ok: true },
+  { id: "be-2", name: "后台-2", ws: "code/backend", engine: "codex · GPT-6.1 Sol", ok: true },
+  { id: "ios-1", name: "iOS-1", ws: "code/ios", engine: "team-work-dsh · DeepSeek v4.1", ok: false },
+  { id: "qa-1", name: "测试-1", ws: "test", engine: "claude · Sonnet 5.5", ok: true },
+];
+
+/* 运行 */
+const mkNodes = (map) => Object.fromEntries(projectNodes().map((n) => [n.id, { st: map[n.id] || "none", rejects: 0, feedback: "" }]));
+let RUNS = [];
+function seedRuns() {
+  RUNS = [
+    { id: "R-003", title: "登录功能", sop: "软件开发（多端） v1.0.0", status: "running", started: "10:02", tokens: 182, budget: 500, assign: { prd: "req-1", design: null, api: "api-1", backend: "be-1", ios: "ios-1", android: null, test: "qa-1" }, nodes: mkNodes({ prd: "me" }), bugs: [], events: ["10:02 运行开始：软件开发（多端） v1.0.0", "10:03 派发「需求与 PRD」→ 需求-1", "10:24 「需求与 PRD」已完成，等你确认"] },
+    { id: "R-004", title: "找回密码", sop: "软件开发（多端） v1.0.0", status: "needs_human", reason: "打回「后台开发」已达 5 次（上限 5）：P1 验证码过期未校验仍未修复", attention: "test", started: "昨天 15:10", tokens: 431, budget: 500, assign: { prd: "req-1", design: "req-1", api: "api-1", backend: "be-1", ios: "ios-1", android: null, test: "qa-1" }, nodes: mkNodes({ prd: "ok", design: "ok", api: "ok", backend: "ok", ios: "ok", android: "skip", test: "run" }), bugs: [{ id: "BUG-001", t: "登录接口未校验验证码过期", sev: "P1", node: "backend", st: "open" }, { id: "BUG-002", t: "倒计时按钮文案", sev: "P2", node: "ios", st: "fixed" }], events: ["昨天 15:10 运行开始", "今天 09:40 「测试」打回到「后台开发」（第 5 次）", "今天 09:58 需要人工介入：打回已达上限"] },
+    { id: "R-002", title: "商品详情页", sop: "软件开发（多端） v1.0.0", status: "completed", started: "12-24", tokens: 266, budget: 500, assign: {}, nodes: mkNodes(Object.fromEntries(projectNodes().map((n) => [n.id, "ok"]))), bugs: [], events: ["12-24 运行完成"] },
+  ];
+}
+let INBOX_SCOPE = [{ id: "v1", who: "后台-1", file: "requirements/PRD.md", at: "10:31", late: true }];
+let INBOX_CHANGES = [{ id: "c1", run: "R-003", text: "「接口约定」检查清单加一项：错误码表齐全", from: "总控-1" }];
+let INBOX_ASK = [{ id: "q1", run: "R-003", who: "接口-1", node: "接口约定", q: "登录失败要区分「账号不存在」和「密码错误」吗？（安全上建议不区分）" }];
+
+const SKILLS = [
+  { name: "sop-scope-guard", desc: "工作区范围守卫：处理每个新要求前先调用 workflow_check_scope", src: "插件", ver: "0.2.0", tools: "workflow_check_scope", users: "所有节点会话", on: true, builtin: true },
+  { name: "sop-writing-guide", desc: "SOP 编写指南：节点粒度、职责、产出与完成标准", src: "插件", ver: "0.2.0", tools: "—", users: "总控会话", on: true, builtin: true },
+  { name: "frontend-design", desc: "前端页面设计与实现规范", src: "工作区", ver: "1.0.0", tools: "Read, Write", users: "设计-1", on: true },
+  { name: "webapp-testing", desc: "用浏览器自动化测试 Web 页面", src: "本机（只读）", ver: "1.2.0", tools: "Bash, Playwright", users: "测试-1", on: true, missing: "缺少 Playwright 依赖" },
+  { name: "api-contract", desc: "按 OpenAPI 写接口约定与错误码", src: "工作区", ver: "0.3.0", tools: "Read, Write", users: "—", on: true },
+  { name: "release-notes", desc: "根据变更生成发布说明", src: "自建", ver: "0.1.0", tools: "Bash(git)", users: "—", on: false },
+];
+
+/* 全局状态 */
+const S = {
+  project: PROJECTS.demo, sel: "sw", tab: "节点图", node: "prd", runSel: "R-003", runNode: "prd", runTab: "Bug",
+  cloudMode: "ok", cloudSel: "c-sw", step: 1, wizSop: "sw", wizName: "my-app", wizOpt: {}, gen: 0,
+  dstep: 1, done: new Set(), method: "docker", setTab: "市场服务器", token: true, testState: "ok",
+  reviewSeen: new Set(), teamSel: null, teamTab: "身份", skillSel: null, wsSel: "code/backend",
+  wsArchived: new Set(["code/android"]), wsAdded: [], upgraded: false, convStep: 1, verInstall: "git", updating: false,
+  newRunDesign: false, chat: {}, toastT: null,
+};
+seedRuns();
+
+/* =====================================================================
+   工具
+   ===================================================================== */
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const go = (h) => { location.hash = h; };
+const act = (a, extra = {}) => ` data-act="${a}"` + Object.entries(extra).map(([k, v]) => ` data-${k}="${esc(v)}"`).join("");
+function toast(msg) {
+  let t = $("#toast"); if (!t) { t = document.createElement("div"); t.id = "toast"; t.className = "toast"; document.body.appendChild(t); }
+  t.textContent = msg; t.hidden = false; clearTimeout(S.toastT); S.toastT = setTimeout(() => { t.hidden = true; }, 2600);
+}
+function modal(html) { $("#layer").innerHTML = `<div class="scrim" data-act="closeScrim"><div class="modal" role="dialog">${html}</div></div>`; }
+function closeModal() { $("#layer").innerHTML = ""; }
+const catBadge = (c) => (c === "软件开发" ? '<span class="badge accent">软件开发</span>' : '<span class="badge">非开发</span>');
+const sessionName = (id) => SESSIONS.find((s) => s.id === id)?.name ?? id;
+
+function topbar(title, sub, actions = "") {
+  const p = S.project;
+  return `<div class="topbar"><button class="btn ghost sm back" onclick="history.back()">‹ 返回</button>
+    <select class="proj" data-change="project" aria-label="切换工程"><option value="demo" ${p.key === "demo" ? "selected" : ""}>工程：demo-shop</option><option value="jinyun" ${p.key === "jinyun" ? "selected" : ""}>工程：Jinyun-app（旧版）</option></select>
+    <div><div class="tb-title">${title}</div>${sub ? `<div class="tb-sub">${sub}</div>` : ""}</div>
+    <div class="tb-actions">${actions}<button class="ver new" data-go="#/version">新版本 v0.2.0</button></div></div>`;
+}
+
+/* 节点图：按依赖分列 */
+function layout(nodes) {
+  const depth = {}; const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
+  const d = (id) => depth[id] ?? (depth[id] = Math.max(-1, ...byId[id].dep.filter((x) => byId[x]).map(d)) + 1);
+  nodes.forEach((n) => d(n.id));
+  const cols = {}; nodes.forEach((n) => (cols[depth[n.id]] ||= []).push(n.id));
+  const maxRows = Math.max(...Object.values(cols).map((c) => c.length));
+  const pos = {};
+  Object.entries(cols).forEach(([c, ids]) => ids.forEach((id, i) => { pos[id] = { x: 16 + c * 190, y: 14 + (maxRows - ids.length) * 52 + i * 104 }; }));
+  return { pos, w: 16 + (Object.keys(cols).length) * 190, h: 30 + maxRows * 104 };
+}
+const ST = { ok: ["ok", "完成"], run: ["run", "进行中"], me: ["me", "等你确认"], q: ["q", "排队"], none: ["", "未开始"], bad: ["bad", "需人工介入"], skip: ["", "已跳过"] };
+function graph(nodes, { status = null, owners = {}, sel = null, selAct = "pickNode", attention = null } = {}) {
+  const { pos, w, h } = layout(nodes); const W = 160, H = 76;
+  let lines = "";
+  for (const n of nodes) for (const dId of n.dep) {
+    const a = pos[dId]; const b = pos[n.id]; if (!a) continue;
+    const hot = status && status[dId]?.st === "ok" && status[n.id] && status[n.id].st !== "none";
+    lines += `<line x1="${a.x + W}" y1="${a.y + H / 2}" x2="${b.x}" y2="${b.y + H / 2}" stroke="${hot ? "#7CCBA0" : "#2F3534"}" stroke-width="2"/><circle cx="${a.x + W}" cy="${a.y + H / 2}" r="4" fill="#A1A5A4"/>`;
+  }
+  for (const n of nodes) for (const r of n.rej) {
+    if (r === n.id || !pos[r]) continue;
+    const a = pos[n.id], b = pos[r];
+    lines += `<path d="M ${a.x + 20} ${a.y + H} C ${a.x} ${h - 6}, ${b.x + W + 30} ${h - 6}, ${b.x + W - 20} ${b.y + H}" fill="none" stroke="#D8847B" stroke-width="1.2" stroke-dasharray="5 5" opacity=".7"/>`;
+  }
+  const box = nodes.map((n) => {
+    const p = pos[n.id]; const s = status?.[n.id];
+    const stHtml = s ? `<div class="st"><span class="dot ${attention === n.id ? "bad" : ST[s.st][0]}"></span>${attention === n.id ? "需人工介入" : ST[s.st][1]}${owners[n.id] ? " · " + esc(owners[n.id]) : ""}</div>` : "";
+    return `<div class="node ${n.human ? "human" : ""} ${n.opt ? "opt" : ""} ${sel === n.id ? "sel" : ""}" tabindex="0" style="left:${p.x}px;top:${p.y}px" ${act(selAct, { id: n.id })}>
+      <div class="t">${n.human ? "👤" : "🤖"} ${esc(n.name)}${n.approval ? ' <span class="badge accent">✓确认</span>' : ""}</div>
+      ${n.human ? '<div class="who">人工确认 · 不占工作区</div>' : `<div class="dir">${esc(n.dir)}/${n.opt ? ' <span class="badge">可选</span>' : ""}</div><div class="who">${esc(n.title)} · ${esc(n.role)}</div>`}${stHtml}</div>`;
+  }).join("");
+  return `<div class="graph" style="height:${Math.min(h + 24, 520)}px"><div class="world" style="width:${w}px;height:${h}px"><svg width="${w}" height="${h}">${lines}</svg>${box}</div></div>`;
+}
+function nodeDrawer(n) {
+  if (!n) return "";
+  if (n.human) return `<div class="drawer"><div class="h3">👤 ${esc(n.name)}</div><div class="kv"><span class="k">类型</span><span>人工节点，不占工作区；在总控会话和「待我处理」里处理</span><span class="k">处理人</span><span>${esc(n.role)}</span><span class="k">依赖</span><span>${n.dep.join("、")}</span></div></div>`;
+  return `<div class="drawer"><div class="h3">🤖 ${esc(n.name)} <span class="badge mono">${esc(n.dir)}/</span> ${n.approval ? '<span class="badge accent">完成后人工确认</span>' : ""} ${n.opt ? '<span class="badge">可选端</span>' : ""}</div>
+  <div class="kv"><span class="k">工作区</span><span>${esc(n.title)}</span><span class="k">岗位</span><span>${esc(n.role)}</span><span class="k">只做</span><span>${esc(n.does)}</span><span class="k">不做</span><span>${esc(n.dnot)}</span><span class="k">只读参考</span><span class="mono">${esc(n.ro.join("、") || "—")}</span><span class="k">步骤</span><span>${n.steps.map((s, i) => `${i + 1}. ${esc(s)}`).join("　")}</span><span class="k">产出</span><span class="mono">${esc(n.out)}</span><span class="k">完成标准</span><span>${esc(n.done)}</span><span class="k">检查清单</span><span>${esc(n.checklist.join("；") || "—")}</span><span class="k">依赖</span><span>${n.dep.join("、") || "无（起始节点）"}</span>${n.rej.length ? `<span class="k">可打回</span><span>${n.rej.join("、")}</span>` : ""}</div></div>`;
+}
+function tree(nodes, rootName) {
+  const ai = nodes.filter((n) => !n.human);
+  const rows = [[`${rootName}/`, "总控", "工程根目录：建流程、启动和跟踪运行"], ["├── .team-workflow/", "", "插件数据：流程副本、运行状态（不是工作区）"]];
+  const groups = {};
+  ai.forEach((n) => { const [g, ...rest] = n.dir.split("/"); if (rest.length) (groups[g] ||= []).push(n); else rows.push([`├── ${n.dir}/`, n.title, n.does]); });
+  Object.entries(groups).forEach(([g, list]) => { rows.push([`├── ${g}/`, "", "（分组目录，不是工作区）"]); list.forEach((n, i) => rows.push([`│   ${i === list.length - 1 ? "└" : "├"}── ${n.dir.split("/").slice(1).join("/")}/`, n.title, n.does])); });
+  nodes.filter((n) => n.human).forEach((n) => rows.push(["（人工）", n.name, "人工节点，不占工作区"]));
+  return `<div class="tree">${rows.map(([p, w, r]) => `<div class="ln"><span class="p">${esc(p)}</span><span class="w">${esc(w)}</span><span class="r">${esc(r)}</span></div>`).join("")}</div>`;
+}
+function yamlOf(sop) {
+  const n = sop.nodes[0];
+  return `# yaml-language-server: $schema=https://…/sop-v1.schema.json
+sop: 1
+id: ${sop.id}
+name: ${sop.name}
+version: "${sop.ver}"
+category: ${sop.cat === "软件开发" ? "software" : "general"}
+description: |-
+  ${sop.desc}
+nodes:
+  - id: ${n.id}
+    name: ${n.name}
+    role: …
+    workspace:
+      path: ${n.dir}
+      title: ${n.title}
+      does: [${n.does}]
+      doesNot: [${n.dnot}]
+    steps: [${n.steps.join(", ")}]
+    outputs:
+      - { path: ${n.out} }
+    approval: ${n.approval ? "human" : "auto"}
+  # … 其余 ${sop.nodes.length - 1} 个节点
+maxRejects: ${sop.maxRejects}`;
+}
+
+/* =====================================================================
+   运行：简化的状态机（与 server/sop-engine.ts 规则一致）
+   ===================================================================== */
+const runOf = (id) => RUNS.find((r) => r.id === id);
+const fin = (s) => s === "ok" || s === "skip";
+function busyWorkspaces(except) {
+  const busy = new Set();
+  RUNS.filter((r) => ["running", "paused", "needs_human"].includes(r.status)).forEach((r) => projectNodes().forEach((n) => { if (n.dir && r.nodes[n.id]?.st === "run" && !(r === except.run && n.id === except.node)) busy.add(n.dir); }));
+  return busy;
+}
+function advance(run) {
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const n of projectNodes()) {
+      const s = run.nodes[n.id];
+      if (s.st === "none" && n.dep.every((d) => fin(run.nodes[d]?.st))) {
+        if (n.human) { s.st = "me"; run.events.push(`${clock()} 等你处理：${n.name}`); }
+        else s.st = "q";
+        changed = true;
+      }
+    }
+  }
+  // 排队的节点：工作区空闲且有执行会话就开始
+  for (const n of projectNodes()) {
+    const s = run.nodes[n.id];
+    if (s.st === "q" && run.assign[n.id] && !(run.status === "needs_human" && run.attention === n.id) && !busyWorkspaces({ run, node: n.id }).has(n.dir)) { s.st = "run"; run.events.push(`${clock()} 派发「${n.name}」→ ${sessionName(run.assign[n.id])}`); }
+  }
+  if (run.status === "running" && projectNodes().every((n) => fin(run.nodes[n.id].st))) { run.status = "completed"; run.events.push(`${clock()} 运行完成`); }
+}
+let tick = 30;
+const clock = () => `10:${String(tick++).padStart(2, "0")}`;
+
+/* =====================================================================
+   侧栏
+   ===================================================================== */
+function renderSidebar(page) {
+  const active = RUNS.filter((r) => ["running", "paused", "needs_human"].includes(r.status)).length;
+  const stuck = RUNS.some((r) => r.status === "needs_human");
+  const inbox = INBOX_ASK.length + RUNS.reduce((k, r) => k + (["running", "paused", "needs_human"].includes(r.status) ? Object.values(r.nodes).filter((s) => s.st === "me").length : 0), 0) + INBOX_SCOPE.length + INBOX_CHANGES.length;
+  const legacy = S.project.legacy;
+  const on = (k) => (NAV_OF[page] === k ? "on" : "");
+  $("#sidebar").innerHTML = `<div class="sb-title">Team Workflow</div>
+    <div class="sb-label">流程</div>
+    <button class="nav ${on("local")}" data-go="#/local">流程管理</button>
+    <button class="nav ${on("runs")}" data-go="#/runs">运行 <span class="count ${stuck ? "bad" : ""}">${active}${stuck ? " · 1 需介入" : ""}</span></button>
+    <button class="nav ${on("inbox")}" data-go="#/inbox">待我处理 <span class="count hot">${inbox}</span></button>
+    <div class="sb-label">工程</div>
+    <button class="nav ${on("workspaces")}" data-go="#/workspaces">工作区 ${legacy ? "" : `<span class="count warn">⚠ ${INBOX_SCOPE.length}</span>`}</button>
+    <button class="nav ${on("new")}" data-go="#/new">新建工程</button>
+    <div class="sb-label">成员</div>
+    <button class="nav ${on("team")}" data-go="#/team">团队</button>
+    ${legacy ? `<button class="nav ${on("orch")}" data-go="#/orch">编排 <span class="count">旧项目</span></button>` : ""}
+    <div class="sb-label">资源</div>
+    <button class="nav ${on("skills")}" data-go="#/skills">技能库</button>
+    <div class="sb-foot"><button class="nav ${on("settings")}" data-go="#/settings">设置</button></div>`;
+}
+const NAV_OF = { local: "local", cloud: "local", review: "local", runs: "runs", run: "runs", inbox: "inbox", workspaces: "workspaces", upgrade: "workspaces", convert: "workspaces", new: "new", team: "team", orch: "orch", skills: "skills", settings: "settings", deploy: "settings", version: "" };
+
+/* =====================================================================
+   页面
+   ===================================================================== */
+const P = {};
+
+/* ---------- 流程管理 · 本地 ---------- */
+P.local = (arg) => {
+  if (arg) S.sel = arg;
+  const sop = SOPS[S.sel] || SOPS.sw;
+  const groups = ["内置", "自建"].map((g) => `<div class="sec">${g}</div>` + Object.values(SOPS).filter((x) => x.group === g).map((x) => `<div class="item ${x.key === sop.key ? "on" : ""}" ${act("pickSop", { k: x.key })}><div class="nm">${esc(x.name)} <span class="dim" style="font-weight:400">v${x.ver}</span></div><div class="ds">${catBadge(x.cat)}<span class="badge">${x.src}</span>${x.by ? `<span class="badge">创建人 ${esc(x.by)}</span>` : ""}${x.unreviewed ? '<span class="badge warn">未审阅</span>' : ""}${x.disabled ? '<span class="badge">已停用</span>' : ""}${CLOUD.find((c) => c.local === x.key && c.st === "有更新") ? '<span class="badge warn">云端有更新</span>' : ""}</div></div>`).join("")).join("") +
+    `<div class="sec">草稿</div>` + (DRAFTS.length ? DRAFTS.map((d) => `<div class="item"><div class="nm">${esc(d.name)}</div><div class="ds"><span class="badge">会话中 · ${d.ago}</span><button class="btn sm" data-go="#/chat/build">继续</button><button class="btn sm danger" ${act("delDraft", { k: d.key })}>删除</button></div></div>`).join("") : '<div class="hint" style="padding:0 6px">没有草稿</div>');
+  const builtin = sop.group === "内置";
+  const tabs = ["概览", "节点图", "目录结构", "文件"].map((t) => `<button class="tab ${S.tab === t ? "on" : ""}" ${act("tab", { t })}>${t}</button>`).join("");
+  let body = "";
+  if (S.tab === "概览") body = `<div class="two"><div class="card"><div class="h3">说明</div><div class="muted">${esc(sop.desc)}</div><div class="h3" style="margin-top:10px">岗位</div><div class="row">${[...new Set(sop.nodes.map((n) => n.role))].map((r) => `<span class="badge">${esc(r)}</span>`).join("")}</div></div><div class="card"><div class="kv"><span class="k">节点</span><span>${sop.nodes.length}（AI ${sop.nodes.filter((n) => !n.human).length} · 人工 ${sop.nodes.filter((n) => n.human).length} · 可选 ${sop.nodes.filter((n) => n.opt).length}）</span><span class="k">工作区</span><span>${sop.nodes.filter((n) => !n.human).length} 个目录</span><span class="k">人工确认</span><span>${sop.nodes.filter((n) => n.approval || n.human).map((n) => n.name).join("、")}</span><span class="k">最多打回</span><span>${sop.maxRejects} 轮</span><span class="k">来源</span><span>${sop.src}${sop.by ? " · 创建人 " + esc(sop.by) : ""}</span><span class="k">文件</span><span class="mono">${builtin ? "插件目录/sops/" : "~/.paseo/plugin-data/team-workflow/sops/"}…sop.yaml</span></div></div></div>`;
+  if (S.tab === "节点图") { const n = sop.nodes.find((x) => x.id === S.node) || sop.nodes[0]; S.node = n.id; body = graph(sop.nodes, { sel: n.id }) + nodeDrawer(n); }
+  if (S.tab === "目录结构") body = `<div class="hint" style="margin-bottom:8px">${sop.cat === "软件开发" ? "软件开发类：目录必须英文，工作区显示名用中文。可选端在新建工程时勾选，这里全部列出。" : "非开发类：目录可以用中文。"}</div>` + tree(sop.nodes, sop.cat === "软件开发" ? "my-app" : "我的工程");
+  if (S.tab === "文件") body = `<pre class="code"><button class="btn sm copy" ${act("toast", { m: "已复制 YAML" })}>复制</button>${esc(yamlOf(sop))}</pre>`;
+  const unrev = sop.unreviewed ? `<div class="banner warn">⚠ 这条流程来自 云端 · sop.example.com，节点说明会作为任务交给 AI。第一次使用前请逐条查看。<button class="btn sm" data-go="#/review">开始审阅</button></div>` : "";
+  const actions = `<button class="btn primary" ${act("useSop", { k: sop.key })}>用它新建工程</button>${builtin ? `<button class="btn" ${act("copySop", { k: sop.key })}>复制为自建后修改</button>` : `<button class="btn" data-go="#/chat/build">在会话中修改</button><button class="btn" ${act("copySop", { k: sop.key })}>复制</button>`}<button class="btn" ${act("exportSop")}>导出 ▾</button>${builtin ? "" : `<button class="btn" ${act("publish", { k: sop.key })}>发布到云端</button><button class="btn" ${act("toggleDisable", { k: sop.key })}>${sop.disabled ? "启用" : "停用"}</button><button class="btn danger" ${act("deleteSop", { k: sop.key })}>删除</button>`}`;
+  return topbar("流程管理", "本地：插件自带的流程和你自建的流程；新建和修改在 AI 会话里完成", `<div class="seg"><button class="on">本地</button><button data-go="#/cloud">云端</button></div><button class="btn" ${act("import")}>导入</button><button class="btn primary" data-go="#/chat/build">＋ 在会话中新建流程</button>`) +
+    `<div class="content"><div class="split show-detail"><div class="list"><input class="input" style="width:100%" placeholder="搜索流程"/><div class="row" style="margin-top:8px"><span class="badge">类别 ▾</span><span class="badge">来源 ▾</span><span class="badge">行业 ▾</span></div>${groups}</div>
+    <div class="detail">${unrev}<div class="row"><div class="h2">${esc(sop.name)}</div><span class="dim">v${sop.ver}</span>${catBadge(sop.cat)}<span class="badge">${sop.src}</span>${sop.disabled ? '<span class="badge">已停用：不出现在新建工程中，已用它建的工程照常运行</span>' : ""}</div><div class="muted" style="margin:4px 0 10px">${esc(sop.desc)}</div><div class="row">${actions}</div><div class="tabs">${tabs}</div>${body}</div></div></div>`;
+};
+
+/* ---------- 审阅 ---------- */
+P.review = () => {
+  const sop = SOPS.novel; const total = sop.nodes.length; const seen = S.reviewSeen.size;
+  return topbar(`审阅：${sop.name} v${sop.ver}`, "来自 云端 · sop.example.com · 第一次使用前逐条查看", `<button class="btn" data-go="#/local/novel">稍后</button>`) +
+    `<div class="content pad"><div class="banner warn">节点说明会原样作为任务交给 AI。看到可疑内容（例如要求访问项目外的文件、上传数据），请不要完成审阅，直接删除这条流程。</div>
+    ${sop.nodes.map((n, i) => `<div class="card"><div class="row"><b>${i + 1}. ${esc(n.name)}</b><span class="dim mono">${n.human ? "人工" : esc(n.dir) + "/"}</span>${S.reviewSeen.has(n.id) ? '<span class="badge ok">✓ 已看</span>' : `<button class="btn sm" ${act("seen", { id: n.id })}>标记已看</button>`}</div><div class="muted" style="margin-top:4px">${n.human ? "由" + esc(n.role) + "确认" : `只做：${esc(n.does)}；不做：${esc(n.dnot)}；只读参考：${esc(n.ro.join("、") || "—")}；产出：${esc(n.out)}`}</div></div>`).join("")}
+    <div class="row" style="margin-top:12px"><button class="btn primary" ${seen < total ? "disabled" : ""} ${act("reviewDone")}>${seen < total ? `审阅完成（还有 ${total - seen} 个节点未看）` : "审阅完成"}</button><button class="btn danger" ${act("deleteSop", { k: "novel" })}>有问题，删除这条流程</button></div></div>`;
+};
+
+/* ---------- 流程管理 · 云端 ---------- */
+P.cloud = () => {
+  const head = topbar("流程管理", "云端：公司市场服务器上共享的流程（本期只接公司服务器，地址在设置里配置）", `<div class="seg"><button data-go="#/local">本地</button><button class="on">云端</button></div><button class="btn" ${act("refreshCloud")}>刷新</button>`);
+  const modeBar = `<div class="row" style="margin-bottom:10px"><span class="hint">演示状态：</span><div class="seg">${[["ok", "已连接"], ["none", "未配置"], ["fail", "连接失败"]].map(([k, l]) => `<button class="${S.cloudMode === k ? "on" : ""}" ${act("cloudMode", { m: k })}>${l}</button>`).join("")}</div></div>`;
+  if (S.cloudMode === "none") return head + `<div class="content pad">${modeBar}<div class="card" style="max-width:560px;margin:40px auto;text-align:center;padding:28px"><div style="font-size:30px">☁︎</div><div class="h2" style="margin-top:6px">还没有配置市场服务器</div><div class="muted">配置后可以浏览和下载公司共享的流程。服务器由你自己部署，地址用你的域名。</div><div class="row" style="justify-content:center;margin-top:14px"><button class="btn primary" data-go="#/settings/市场服务器">去配置</button><button class="btn" data-go="#/deploy">查看部署指引</button></div></div></div>`;
+  const bar = S.cloudMode === "fail" ? `<div class="banner err">连接 https://sop.example.com/sop-market/v1/ 失败：连接超时（15 秒）。显示的是 12-26 09:40 的缓存。<button class="btn sm" ${act("cloudMode", { m: "ok" })}>重试</button><button class="btn sm" data-go="#/settings/市场服务器">检查设置</button></div>` : `<div class="dim" style="font-size:12px;margin-bottom:8px">服务器 https://sop.example.com/sop-market/v1/ · 12-27 10:12 同步 · ${CLOUD.length} 条流程</div>`;
+  const sel = CLOUD.find((c) => c.key === S.cloudSel) || CLOUD[0];
+  const badge = (c) => c.st ? `<span class="badge ${c.st === "有更新" ? "warn" : c.st === "已下架" ? "" : "ok"}">${c.st}${c.st === "已下架" ? " · 本地照常使用" : ""}</span>` : "";
+  const cards = CLOUD.map((c) => `<div class="mcard ${c.key === sel.key ? "on" : ""}" ${act("pickCloud", { k: c.key })}><div class="row"><b>${esc(c.name)}</b><span class="dim">v${c.ver}</span></div><div class="row">${catBadge(c.cat)}${badge(c)}</div><div class="dim" style="font-size:12px">${c.n} 个节点 · ${c.w} 个工作区 · ${esc(c.au)} · ${c.up} 更新</div></div>`).join("");
+  const btn = sel.st === "已下载" ? '<button class="btn" disabled>已下载</button>' : sel.st === "有更新" ? `<button class="btn primary" ${act("cloudUpdate", { k: sel.key })}>更新…</button>` : sel.st === "已下架" ? '<button class="btn" disabled>已下架，不能下载</button>' : `<button class="btn primary" ${act("download", { k: sel.key })}>下载到本地</button>`;
+  return head + `<div class="content pad">${modeBar}${bar}<div class="row" style="margin-bottom:12px"><input class="input" style="width:260px" placeholder="搜索名称、简介、标签"/><span class="badge">类别 ▾</span><span class="badge">行业 ▾</span><span class="badge">岗位 ▾</span></div><div class="grid">${cards}</div>
+    <div class="card" style="margin-top:14px"><div class="row"><div class="h2">${esc(sel.name)}</div><span class="dim">v${sel.ver}</span>${catBadge(sel.cat)}${badge(sel)}</div><div class="muted">作者 ${esc(sel.au)} · Apache-2.0 · sha256 9f2c…e41a</div>
+    ${sel.note ? `<div class="banner warn" style="margin-top:10px">本地版本与云端不同。更新会先显示差异：${esc(sel.note)}</div>` : ""}
+    <div class="row" style="margin-top:12px">${btn}<button class="btn" ${act("useCloud", { k: sel.key })}>用它新建工程</button></div></div></div>`;
+};
+
+/* ---------- 运行 ---------- */
+P.runs = () => {
+  const rows = RUNS.map((r) => {
+    const cur = projectNodes().filter((n) => ["run", "me", "q"].includes(r.nodes[n.id]?.st)).map((n) => n.name).join("、") || "—";
+    const st = { running: '<span class="badge accent">● 进行中</span>', paused: '<span class="badge">已暂停</span>', needs_human: '<span class="badge danger">需人工介入</span>', completed: '<span class="badge ok">已完成</span>', aborted: '<span class="badge">已中止</span>' }[r.status];
+    return `<tr class="rowx" data-go="#/run/${r.id}"><td><b>${r.id}</b> ${esc(r.title)}</td><td data-l="流程">${esc(r.sop)}</td><td data-l="当前节点">${esc(cur)}</td><td data-l="状态">${st}${r.status === "needs_human" ? ` <button class="btn sm" data-go="#/chat/help">打开会话</button>` : ""}</td><td data-l="开始">${r.started}</td><td data-l="用量">${r.tokens}k token</td></tr>`;
+  }).join("");
+  const legacy = S.project.legacy ? `<div class="banner warn">这是旧版项目（项目负责人派发）。旧运行可以查看和继续；要新建运行，请先在工作区页「转为 SOP 工程」。</div><table class="t"><thead><tr><th>运行</th><th>方式</th><th>状态</th></tr></thead><tbody><tr class="rowx"><td><b>R-001</b> 会员中心</td><td>旧版运行方式（负责人派发）</td><td><span class="badge">已暂停</span> <button class="btn sm">继续</button></td></tr></tbody></table>` : "";
+  return topbar("运行", S.project.legacy ? "Jinyun-app · 旧版项目" : "demo-shop · 软件开发（多端） v1.0.0 · 同一工作区同一时间只执行一个节点（跨运行排队）", S.project.legacy ? "" : `<button class="btn primary" ${act("newRun")}>新建运行</button>`) +
+    `<div class="content pad">${legacy || `<table class="t"><thead><tr><th>运行</th><th>流程</th><th>当前节点</th><th>状态</th><th>开始</th><th>用量</th></tr></thead><tbody>${rows}</tbody></table><div class="hint" style="margin-top:8px">"需人工介入"在运行自己的会话里处理（点「打开会话」），这里不提供处理按钮。</div>`}</div>`;
+};
+P.run = (id) => {
+  const r = runOf(id || S.runSel) || RUNS[0]; S.runSel = r.id;
+  const nodes = projectNodes();
+  const owners = Object.fromEntries(nodes.map((n) => [n.id, n.human ? "你" : r.assign[n.id] ? sessionName(r.assign[n.id]) : "没有会话"]));
+  const n = nodes.find((x) => x.id === S.runNode) || nodes[0];
+  const s = r.nodes[n.id];
+  let ops = "";
+  if (r.status === "needs_human" && r.attention === n.id) ops = `<div class="banner err">这个节点需人工介入：${esc(r.reason)}　请到运行的会话里处理（只锁这个节点，其它节点照常进行）。<button class="btn sm" data-go="#/chat/help">打开会话</button></div>`;
+  else if (s.st === "me") ops = `<div class="row" style="margin-top:10px"><button class="btn primary" ${act("approve", { run: r.id, node: n.id })}>通过</button>${n.rej.length ? `<button class="btn" ${act("rejectDlg", { run: r.id, node: n.id })}>打回…</button>` : ""}</div>`;
+  else if (s.st === "run") ops = `<div class="row" style="margin-top:10px"><button class="btn" data-go="#/chat/node">打开会话</button><button class="btn" ${act("simDone", { run: r.id, node: n.id })}>（演示）模拟 AI 完成并汇报</button></div>`;
+  else if (s.st === "q" && !r.assign[n.id]) ops = `<div class="banner warn" style="margin-top:10px">这个节点的工作区还没有会话，不能开始。<button class="btn sm" ${act("newSession", { run: r.id, node: n.id })}>在 ${esc(n.dir)}/ 新建会话</button></div>`;
+  else if (s.st === "q") ops = `<div class="hint" style="margin-top:10px">排队中：${esc(n.dir)}/ 正在执行别的节点，空出来后自动开始。</div>`;
+  const stLabel = r.attention === n.id && r.status === "needs_human" ? "需人工介入" : ST[s.st][1];
+  const drawer = n.human ? `<div class="drawer"><div class="h3">👤 ${esc(n.name)} · ${stLabel}</div><div class="kv"><span class="k">处理人</span><span>你</span><span class="k">上游产出</span><span class="mono">test/report.md</span></div>${ops}</div>`
+    : `<div class="drawer"><div class="h3">${esc(n.name)} · <span class="dot ${ST[s.st][0]}"></span> ${stLabel} ${s.rejects ? `<span class="badge warn">打回 ${s.rejects} 次</span>` : ""}</div><div class="kv"><span class="k">执行会话</span><span>${r.assign[n.id] ? esc(sessionName(r.assign[n.id])) + `（${esc(n.dir)}/）` : '<span class="badge warn">没有会话</span>'}</span><span class="k">汇报</span><span>${s.st === "me" || s.st === "ok" ? `已完成：${esc(n.done)}` : "—"}</span><span class="k">产出</span><span class="mono">${s.st === "me" || s.st === "ok" ? esc(n.dir) + "/" + esc(n.out) + " ✓" : "—"}</span><span class="k">检查清单</span><span>${n.checklist.length ? n.checklist.map((c) => (s.st === "me" || s.st === "ok" ? "✓ " : "□ ") + esc(c)).join("　") : "—"}</span>${s.feedback ? `<span class="k">打回意见</span><span>${esc(s.feedback)}</span>` : ""}</div>${ops}</div>`;
+  const tabs = ["Bug", "事件", "用量", "历史运行"].map((t) => `<button class="tab ${S.runTab === t ? "on" : ""}" ${act("runTab", { t })}>${t}${t === "Bug" ? `（${r.bugs.length}）` : ""}</button>`).join("");
+  let tb = "";
+  if (S.runTab === "Bug") tb = r.bugs.length ? `<div class="grid">${[...new Set(nodes.filter((x) => x.dir && x.dir.startsWith("code/")).map((x) => x.id))].map((id) => { const list = r.bugs.filter((b) => b.node === id); return `<div class="card"><div class="h3">${esc(nodes.find((x) => x.id === id).name)} <span class="dim">${list.length}</span></div>${list.map((b) => `<div style="font-size:12px"><span class="badge ${b.sev === "P1" || b.sev === "P0" ? "danger" : ""}">${b.sev}</span> ${esc(b.t)} · ${b.st}</div>`).join("") || '<div class="dim" style="font-size:12px">没有 bug</div>'}</div>`; }).join("")}</div>` : '<div class="dim">测试节点还没有提交 bug（用 workflow_report_bugs 提交后按所属节点列在这里）。</div>';
+  if (S.runTab === "事件") tb = `<div class="card mono" style="font-size:12px">${r.events.slice().reverse().map((e) => `<div>${esc(e)}</div>`).join("")}</div>`;
+  if (S.runTab === "用量") tb = `<div class="card"><div class="row"><b>${r.tokens}k / ${r.budget}k token</b><span class="dim">约 ¥${(r.tokens * 0.06).toFixed(1)}</span></div><div class="bar ${r.tokens / r.budget > 0.8 ? "warn" : ""}" style="margin-top:8px"><span style="width:${Math.min(100, (r.tokens / r.budget) * 100)}%"></span></div><div class="hint" style="margin-top:6px">超过预算时按设置暂停运行。越界判定的用量单独计入工程。</div></div>`;
+  if (S.runTab === "历史运行") tb = `<table class="t"><tbody>${RUNS.filter((x) => x.status === "completed" || x.status === "aborted").map((x) => `<tr class="rowx" data-go="#/run/${x.id}"><td>${x.id} ${esc(x.title)}</td><td>${x.status === "completed" ? "已完成" : "已中止"}</td><td>${x.tokens}k token</td></tr>`).join("") || '<tr><td class="dim">还没有结束的运行</td></tr>'}</tbody></table>`;
+  const ctl = r.status === "running" ? `<button class="btn" ${act("pause", { run: r.id })}>暂停</button>` : r.status === "paused" ? `<button class="btn" ${act("resume", { run: r.id })}>继续</button>` : "";
+  return topbar(`运行 ${r.id} · ${esc(r.title)}`, `${esc(r.sop)} 快照 · 开始于 ${r.started} · ${r.tokens}k token`, `${ctl}${["running", "paused", "needs_human"].includes(r.status) ? `<button class="btn danger" ${act("abortDlg", { run: r.id })}>中止</button>` : ""}`) +
+    `<div class="content pad">${r.status === "completed" ? '<div class="banner ok">✓ 运行已完成。<button class="btn sm" data-go="#/runs">返回运行列表</button></div>' : ""}${graph(nodes, { status: r.nodes, owners, sel: n.id, selAct: "pickRunNode", attention: r.status === "needs_human" ? r.attention : null })}${drawer}<div class="tabs">${tabs}</div>${tb}</div>`;
+};
+
+/* ---------- 待我处理 ---------- */
+P.inbox = () => {
+  const human = [];
+  RUNS.filter((r) => ["running", "paused"].includes(r.status)).forEach((r) => projectNodes().forEach((n) => { if (r.nodes[n.id].st === "me") human.push({ r, n }); }));
+  const hCards = human.map(({ r, n }) => `<div class="card"><div class="row"><span class="badge accent">人工节点</span><b>${esc(n.human ? n.name : n.name + " 确认")}</b><span class="dim">运行 ${r.id} · ${esc(r.title)}</span></div><div class="muted" style="margin:6px 0">${n.human ? "上游已全部完成，等你确认。" : `${esc(sessionName(r.assign[n.id]))} 已完成，产出 ${esc(n.dir)}/${esc(n.out)}。`}</div><div class="row">${n.human ? "" : `<button class="btn sm" ${act("toast", { m: "打开 " + n.dir + "/" + n.out })}>查看产出</button>`}<button class="btn sm primary" ${act("approve", { run: r.id, node: n.id })}>通过</button>${n.rej.length ? `<button class="btn sm" ${act("rejectDlg", { run: r.id, node: n.id })}>打回…</button>` : ""}</div></div>`).join("");
+  const vCards = INBOX_SCOPE.map((v) => `<div class="card"><div class="row"><span class="badge warn">越界</span><b>${esc(v.who)} 修改了 ${esc(v.file)}</b><span class="dim">${v.at}${v.late ? " · 本轮结束后发现" : ""}</span></div><div class="row" style="margin-top:6px"><button class="btn sm" ${act("toast", { m: "显示 git diff" })}>查看改动</button><button class="btn sm" ${act("ackScope", { id: v.id })}>已知晓</button></div></div>`).join("");
+  const cCards = INBOX_CHANGES.map((c) => `<div class="card"><div class="row"><span class="badge">流程修改提议</span><b>${esc(c.text)}</b><span class="dim">运行 ${c.run} · ${esc(c.from)}</span></div><div class="hint">只改这次运行的快照；运行结束后再问是否存进工程的流程。</div><div class="row" style="margin-top:6px"><button class="btn sm primary" ${act("ackChange", { id: c.id, ok: "1" })}>确认</button><button class="btn sm" ${act("ackChange", { id: c.id })}>不改</button></div></div>`).join("");
+  const qCards = INBOX_ASK.map((q) => `<div class="card"><div class="row"><span class="badge accent">提问</span><b>${esc(q.who)}（${esc(q.node)}）问：</b><span class="dim">运行 ${q.run}</span></div><div style="margin:6px 0">${esc(q.q)}</div><div class="row"><input class="input" style="flex:1" value="不区分，统一提示「账号或密码错误」"/><button class="btn sm primary" ${act("answerAsk", { id: q.id })}>回答</button></div><div class="hint">回答会转给提问的会话；也可以在总控会话里直接回答。</div></div>`).join("");
+  const empty = !hCards && !vCards && !cCards && !qCards ? '<div class="card dim">没有待处理的事。</div>' : "";
+  return topbar("待我处理", "人工节点、越界记录、运行中的流程修改提议（「需人工介入」在运行的会话里处理）") + `<div class="content pad">${hCards}${qCards}${vCards}${cCards}${empty}</div>`;
+};
+
+/* ---------- 工作区 ---------- */
+P.workspaces = () => {
+  if (S.project.legacy) return P.convert();
+  const nodes = projectNodes();
+  const sel = S.wsSel;
+  const runNode = (dir) => { for (const r of RUNS) for (const n of nodes) if (n.dir === dir && ["run", "me", "q"].includes(r.nodes[n.id].st) && ["running", "paused", "needs_human"].includes(r.status)) return `<span class="dot ${ST[r.nodes[n.id].st][0]}"></span> ${r.id} ${esc(n.name)} · ${ST[r.nodes[n.id].st][1]}`; return '<span class="dim">—</span>'; };
+  const rows = [{ title: "总控", dir: "", does: "建流程、启动和跟踪运行，不改节点目录" }, ...nodes.filter((n) => !n.human), ...S.wsAdded].map((n) => {
+    const ss = SESSIONS.filter((s) => s.ws === n.dir);
+    const archived = S.wsArchived.has(n.dir);
+    const sessCell = archived ? `<span class="badge">已归档</span> <button class="btn sm" ${act("rebuildWs", { d: n.dir })}>重建工作区</button>` : `${ss.length}${ss.some((s) => !s.ok) ? ` <span class="badge danger">${ss.filter((s) => !s.ok).length} 不可执行</span>` : ""}${ss.length === 0 ? ` <button class="btn sm" ${act("newSession", { ws: n.dir })}>新建</button>` : ""}`;
+    const v = INBOX_SCOPE.filter((x) => n.dir && SESSIONS.find((s) => s.name === x.who)?.ws === n.dir).length;
+    return `<tr class="rowx ${sel === n.dir ? "sel" : ""}" ${act("pickWs", { d: n.dir })}><td><b>${esc(n.title)}</b>${n.opt ? ' <span class="badge">可选</span>' : ""}</td><td class="mono" data-l="目录">${n.dir ? esc(n.dir) + "/" : "（工程根目录）"}</td><td class="muted" data-l="职责">${esc(n.does)}</td><td data-l="会话">${sessCell}</td><td data-l="当前任务">${n.dir ? runNode(n.dir) : "—"}</td><td data-l="越界">${v ? `<span class="badge warn">⚠ ${v}</span>` : "—"}</td></tr>`;
+  }).join("") + `<tr><td><b>人工确认</b></td><td>—</td><td class="muted">PRD 确认、UI/UX 确认、上线确认</td><td>—</td><td colspan="2">由你处理（待我处理）</td></tr>`;
+  const n = [...nodes, ...S.wsAdded].find((x) => x.dir === sel);
+  const ss = SESSIONS.filter((s) => s.ws === (n ? n.dir : ""));
+  const drawer = `<div class="drawer"><div class="h3">${n ? esc(n.title) + " · " + esc(n.dir) + "/" : "总控 · 工程根目录"} <span class="badge ok">规则文件已同步</span></div><div class="kv">${n ? `<span class="k">只做</span><span>${esc(n.does)}</span><span class="k">不做</span><span>${esc(n.dnot)}</span><span class="k">只读参考</span><span class="mono">${esc(n.ro.join("、") || "—")}</span>` : '<span class="k">规则</span><span>总控只建流程、启动和跟踪运行，不改节点目录；改了也记越界</span>'}<span class="k">会话</span><span>${ss.map((s) => `${esc(s.name)} · ${esc(s.engine)} · ${s.ok ? "可执行" : '<span class="badge danger">不可执行：引擎不支持插件工具也不支持 MCP</span>'}`).join("<br>") || "还没有会话"}</span>${n && n.dir === "code/backend" ? `<span class="k">越界记录</span><span>${INBOX_SCOPE.length ? `12-27 10:31 后台-1 修改了 <span class="mono">requirements/PRD.md</span>（本轮结束后发现）` : "无"}</span>` : ""}</div><div class="row" style="margin-top:10px"><button class="btn sm" data-go="#/chat/${n ? "scope" : "start"}">打开工作区</button><button class="btn sm" ${act("newSession", { ws: n ? n.dir : "" })}>在此新建会话</button>${n && n.opt ? `<button class="btn sm danger" ${act("removeNode", { d: n.dir })}>移除节点</button>` : ""}</div></div>`;
+  const ver = S.upgraded ? "1.1.0" : "1.0.0";
+  return topbar("工作区", `${S.project.path} · 软件开发（多端） v${ver}（工程副本）· 一个节点 = 一个工作区 = 一个目录`, `<button class="btn" ${act("addNodeDlg")}>添加节点</button><button class="btn danger" ${act("removeProject")}>移除工程</button><button class="btn" ${act("check")}>一致性检查</button><button class="btn primary" data-go="#/chat/start">打开总控会话</button>`) +
+    `<div class="content pad">${S.upgraded ? "" : `<div class="banner warn">流程管理里的「软件开发（多端）」有新版本 v1.1.0（本工程用 v1.0.0）。<button class="btn sm primary" data-go="#/upgrade">升级工程的流程</button></div>`}<div class="banner err" id="consistency">一致性检查：design/CLAUDE.md 里插件维护的段落被改动过。<button class="btn sm" ${act("repair")}>重写规则段</button></div>
+    <table class="t"><thead><tr><th>工作区</th><th>目录</th><th>职责</th><th>会话</th><th>当前任务</th><th>越界</th></tr></thead><tbody>${rows}</tbody></table>${drawer}</div>`;
+};
+P.upgrade = () => {
+  const active = RUNS.some((r) => ["running", "paused", "needs_human"].includes(r.status));
+  return topbar("升级工程的流程", `${S.project.name} · 软件开发（多端） v1.0.0（工程副本）→ v1.1.0（流程管理）`, `<button class="btn" data-go="#/workspaces">取消</button>`) +
+    `<div class="content pad">${active ? `<div class="banner warn">还有 ${RUNS.filter((r) => ["running", "paused", "needs_human"].includes(r.status)).length} 个进行中的运行，不能升级。进行中的运行用各自的快照，不受影响。<button class="btn sm" ${act("finishRuns")}>（演示）把进行中的运行都结束</button></div>` : '<div class="banner ok">没有进行中的运行，可以升级。</div>'}
+    <div class="card" style="margin-bottom:12px"><div class="h3">本工程的流程副本改过（基于 v1.0.0，在总控会话里改过 1 处）</div><div class="diff-mod">~ 接口约定：检查清单加了「错误码表齐全」</div><div class="h3" style="margin-top:10px">怎么处理？</div><label class="chk"><input type="radio" name="up" checked/><span class="grow"><b>以新版本为准</b> · 本地这 1 处改动会丢掉</span></label><label class="chk"><input type="radio" name="up"/><span class="grow"><b>保留本地，不升级</b></span></label><label class="chk"><input type="radio" name="up"/><span class="grow"><b>在总控会话里手动合并</b> · 打开总控会话，带上两份差异</span></label></div>
+    <div class="two"><div class="card"><div class="h3">新版本的变化</div><div class="diff-add">+ 节点「性能测试」· 新建目录 <span class="mono">test-perf/</span>、规则文件和工作区「性能测试」</div><div class="diff-del" style="margin-top:6px">− 节点「管理后台前端」· 本工程没选这一端，不受影响</div><div class="diff-mod" style="margin-top:6px">~ 测试：只做 增加「接口回归」· 重写 <span class="mono">test/</span> 的规则段</div><div class="diff-mod" style="margin-top:6px">~ 最多打回 5 → 3 轮</div><div class="hint" style="margin-top:10px">删除的节点只解除工作区，保留目录和文件。升级后工程副本 <span class="mono">.team-workflow/sops/</span> 换成 v1.1.0。</div></div>
+    <div><div class="h3">升级后的目录</div>${tree([...projectNodes(), N({ id: "perf", name: "性能测试", dir: "test-perf", title: "性能测试", does: "压测、性能报告" })], S.project.name)}</div></div>
+    <div class="row" style="margin-top:14px"><button class="btn primary" ${active ? "disabled" : ""} ${act("doUpgrade")}>升级到 v1.1.0</button><button class="btn" data-go="#/workspaces">取消</button></div></div>`;
+};
+P.convert = () => {
+  const steps = ["选流程", "节点对应到已有目录", "确认"];
+  const bar = `<div class="steps">${steps.map((t, i) => `<div class="step ${i + 1 === S.convStep ? "on" : i + 1 < S.convStep ? "done" : ""}"><span class="n">${i + 1 < S.convStep ? "✓" : i + 1}</span>${t}</div>`).join("")}</div>`;
+  let body = "";
+  if (S.convStep === 1) body = `<div class="grid">${Object.values(SOPS).filter((x) => !x.disabled && !x.unreviewed).map((x, i) => `<div class="mcard ${i === 0 ? "on" : ""}"><b>${esc(x.name)}</b><div class="row">${catBadge(x.cat)}<span class="badge">${x.src}</span></div></div>`).join("")}</div>`;
+  if (S.convStep === 2) body = [["需求与 PRD", "requirements", "docs/需求（已有）"], ["UI/UX 设计", "design", "docs/原型（已有）"], ["接口约定", "api", "（新建 api/）"], ["后台开发", "code/backend", "backend（已有，成员「后台」归入）"], ["iOS 开发", "code/ios", "ios（已有，成员「iOS」归入）"], ["Android 开发", "code/android", "android（已有）"], ["测试", "test", "（新建 test/）"]].map(([n, d, m]) => `<div class="chk"><span class="grow"><b>${n}</b> <span class="dim mono">${d}</span></span><select class="input" style="width:280px"><option>${m}</option><option>（新建 ${d}/）</option></select></div>`).join("") + '<div class="hint">按目录名称自动建议，可改；HarmonyOS、管理后台前端没有对应目录，不选。</div>';
+  if (S.convStep === 3) body = `<div class="card"><div class="kv"><span class="k">流程</span><span>软件开发（多端） v1.0.0</span><span class="k">工作区</span><span>7 个（新建 api/、test/ 两个目录）</span><span class="k">成员</span><span>后台、iOS 两个成员会话归入对应工作区</span><span class="k">规则</span><span>每个目录写规则文件和范围守卫 skill</span><span class="k">旧运行</span><span>R-001 保留，可查看</span></div></div>`;
+  return topbar("工作区", `${S.project.path} · 旧版项目（负责人派发，v0.1 初始化）`) +
+    `<div class="content pad"><div class="banner warn">这是旧版项目（项目负责人派发）。旧运行可以查看和继续；要新建运行，请先转为 SOP 工程。有进行中的运行时不能转换。</div><div class="card"><div class="h3">转为 SOP 工程</div>${bar}${body}<div class="row" style="margin-top:12px"><button class="btn" ${S.convStep === 1 ? "disabled" : ""} ${act("convStep", { d: "-1" })}>上一步</button>${S.convStep < 3 ? `<button class="btn primary" ${act("convStep", { d: "1" })}>下一步</button>` : `<button class="btn primary" ${act("convDone")}>转换</button>`}</div></div></div>`;
+};
+
+/* ---------- 新建工程 ---------- */
+P.new = () => {
+  if (S.project.legacy && S.step === 1 && !S.wizSop) S.wizSop = "sw";
+  const sop = SOPS[S.wizSop] || SOPS.sw; const s = S.step;
+  const bar = `<div class="steps">${["选流程", "名称与位置", "节点与目录", "确认生成"].map((t, i) => `<div class="step ${i + 1 === s ? "on" : i + 1 < s ? "done" : ""}"><span class="n">${i + 1 < s ? "✓" : i + 1}</span>${t}</div>`).join("")}</div>`;
+  const nodes = sop.nodes.filter((n) => !n.opt || S.wizOpt[n.id]);
+  let body = "", canNext = true;
+  if (s === 1) {
+    body = `<div class="h3">选一条流程（一个工程只绑定一条）</div><div class="grid">${Object.values(SOPS).filter((x) => !x.disabled).map((x) => `<div class="mcard ${x.key === sop.key ? "on" : ""}" ${act("wizSop", { k: x.key })}><div class="row"><b>${esc(x.name)}</b><span class="dim">v${x.ver}</span></div><div class="row">${catBadge(x.cat)}<span class="badge">${x.src}</span>${x.unreviewed ? '<span class="badge warn">未审阅 · 需先审阅</span>' : ""}</div><div class="dim" style="font-size:12px">${x.nodes.length} 个节点</div></div>`).join("")}<div class="mcard" data-go="#/cloud"><b>从云端选…</b><div class="dim">下载后使用</div></div><div class="mcard" data-go="#/chat/build"><b>＋ 在会话中新建一条流程</b><div class="dim">和 AI 聊出来</div></div></div>`;
+    if (sop.unreviewed) { canNext = false; body += `<div class="banner warn" style="margin-top:10px">「${esc(sop.name)}」还没有审阅，不能用来新建工程。<button class="btn sm" data-go="#/review">去审阅</button></div>`; }
+  }
+  if (s === 2) {
+    const sw = sop.cat === "软件开发"; const bad = sw && /[^a-z0-9._-]/.test(S.wizName) || !S.wizName;
+    canNext = !bad;
+    body = `<div style="max-width:560px"><div class="field"><label>工程名（目录名）</label><input class="input ${bad ? "err" : ""}" id="pname" value="${esc(S.wizName)}" data-input="wizName"/>${bad ? `<span class="hint err">${S.wizName ? "软件开发类工程的目录必须是英文（小写字母、数字、-、_）。显示名可以用中文。" : "请填写工程名"}</span>` : `<span class="hint">${sw ? "软件开发类：英文" : "非开发类：可以用中文"}</span>`}</div><div class="field"><label>显示名</label><input class="input" value="${sw ? "演示商城" : "我的工程"}"/></div><div class="field"><label>位置</label><div class="row"><input class="input" style="flex:1" value="~/workspace" readonly/><button class="btn" ${act("toast", { m: "打开目录选择框（可选 Paseo 已有工作区或逐级浏览）" })}>选择目录…</button></div></div><div class="hint">将创建：<span class="mono">~/workspace/${esc(S.wizName)}/</span></div></div>`;
+  }
+  if (s === 3) {
+    body = `<div class="two"><div><div class="h3">节点（可选端不预先勾选）</div>${sop.nodes.filter((n) => !n.human).map((n) => `<label class="chk"><input type="checkbox" ${!n.opt || S.wizOpt[n.id] ? "checked" : ""} ${!n.opt ? "disabled" : ""} ${act("wizOpt", { id: n.id })}/><span class="grow"><b>${esc(n.name)}</b> ${n.opt ? '<span class="badge">可选</span>' : '<span class="dim">必选</span>'}<div class="dim" style="font-size:11.5px">${esc(n.does)}</div></span><input class="input mono" value="${esc(n.dir)}"/><input class="input" style="width:84px" value="${esc(n.title)}"/></label>`).join("")}${sop.nodes.filter((n) => n.human).map((n) => `<label class="chk"><input type="checkbox" checked disabled/><span class="grow"><b>${esc(n.name)}</b> <span class="dim">人工确认 · 不占工作区</span></span></label>`).join("")}
+      <div class="h3" style="margin-top:12px">选项</div><label class="chk"><input type="checkbox" checked/><span class="grow">初始化 git 并写 .gitignore</span></label><label class="chk"><input type="checkbox"/><span class="grow">为每个工作区新建一个会话（也可以之后在工作区页新建）</span></label></div>
+      <div><div class="h3">目录与工作区预览</div>${tree(nodes, S.wizName)}${sop.key === "sw" && !Object.values(S.wizOpt).some(Boolean) ? '<div class="banner warn" style="margin-top:10px">还没有勾选任何客户端（iOS / Android / HarmonyOS / 管理后台前端）。只做后台也可以继续。</div>' : ""}</div></div>`;
+  }
+  if (s === 4) {
+    const k = nodes.filter((x) => !x.human).length;
+    const items = [`创建工程根目录 ~/workspace/${S.wizName}/`, `创建 ${k} 个工作区目录`, `写 ${k + 1} 份规则文件（含根目录总控）和范围守卫 skill`, "复制流程到 .team-workflow/sops/", "git init 并写 .gitignore", `在 Paseo 创建 ${k} 个工作区`];
+    const ic = (i) => (S.gen === 0 ? '<span class="ic dim">○</span>' : i < S.gen ? '<span class="ic ok">✓</span>' : i === S.gen && S.gen < items.length ? '<span class="ic run">◌</span>' : '<span class="ic dim">○</span>');
+    body = `<div style="max-width:660px"><div class="h3">将要做的事</div><div class="prog">${items.map((t, i) => `<div class="ln">${ic(i)}<span>${esc(t)}</span></div>`).join("")}</div>${S.gen >= items.length ? `<div class="banner ok" style="margin-top:12px">✓ 工程 ${esc(S.wizName)} 已生成，工程目录下的会话自动启用流程工具。<button class="btn sm primary" data-go="#/workspaces">打开工程</button><button class="btn sm" data-go="#/chat/start">打开总控会话</button></div>` : '<div class="hint" style="margin-top:8px">已存在的文件不覆盖；任一步失败会列出原因，可以重试。</div>'}</div>`;
+  }
+  const nav = `<div class="row" style="margin-top:16px"><button class="btn" ${s === 1 ? "disabled" : ""} ${act("wizStep", { d: "-1" })}>上一步</button>${s < 4 ? `<button class="btn primary" ${canNext ? "" : "disabled"} ${act("wizStep", { d: "1" })}>下一步</button>` : S.gen === 0 ? `<button class="btn primary" ${act("gen")}>生成</button>` : ""}</div>`;
+  return topbar("新建工程", `用「${esc(sop.name)}」生成目录、规则文件和 Paseo 工作区`) + `<div class="content pad"><div class="wiz">${bar}${body}${nav}</div></div>`;
+};
+
+/* ---------- 团队 ---------- */
+P.team = () => {
+  if (S.project.legacy) return topbar("团队", "Jinyun-app · 旧版项目：按汇报关系显示成员（转为 SOP 工程后改为按工作区分组）") + `<div class="content pad"><div class="grid">${["项目负责人 · lead", "需求 · pm", "后台 · backend", "iOS · ios", "Android · android", "测试 · qa"].map((x, i) => `<div class="mcard"><b>${x}</b><div class="dim" style="font-size:12px">${i === 0 ? "汇报给：你" : "汇报给：项目负责人"}</div><span class="badge ok">空闲</span></div>`).join("")}</div></div>`;
+  const groups = [["", "总控 · 工程根目录"], ...projectNodes().filter((n) => !n.human).map((n) => [n.dir, `${n.title} · ${n.dir}/`])];
+  const insp = S.teamSel ? (() => {
+    const s = SESSIONS.find((x) => x.id === S.teamSel);
+    const tabs = ["身份", "SOUL", "用量", "技能"].map((t) => `<button class="tab ${S.teamTab === t ? "on" : ""}" ${act("teamTab", { t })}>${t}</button>`).join("");
+    const node = projectNodes().find((n) => n.dir === s.ws);
+    let b = "";
+    if (S.teamTab === "身份") b = `<div class="kv"><span class="k">名称</span><span>${esc(s.name)}</span><span class="k">工作区</span><span class="mono">${esc(s.ws || "（工程根目录）")}/</span><span class="k">岗位</span><span>${node ? esc(node.role) : "总控"}</span><span class="k">引擎模型</span><span>${esc(s.engine)}</span><span class="k">执行节点</span><span>${s.ok ? "可以" : "不可以：引擎不支持插件工具也不支持 MCP"}</span><span class="k">会话 ID</span><span class="mono">agent_${s.id}</span></div>`;
+    if (S.teamTab === "SOUL") b = `<pre class="code" style="white-space:pre-wrap">${esc(node ? `你是工程 ${S.project.name} 的「${node.title}」工作区成员（岗位：${node.role}）。\n只做：${node.does}\n不做：${node.dnot}\n只读参考：${node.ro.join("、") || "—"}\n处理每个新要求前先调用 workflow_check_scope；SOP 任务做完用 workflow_report 汇报。` : "你是工程的总控会话：建流程、启动和跟踪运行，不改节点目录。")}</pre><div class="hint">修改模型或 SOUL 需要重建会话后生效。</div>`;
+    if (S.teamTab === "用量") b = `<div class="kv"><span class="k">本周</span><span>212k token · 约 ¥12.7</span><span class="k">最近一轮</span><span>18k token</span></div>`;
+    if (S.teamTab === "技能") b = `<div>${SKILLS.filter((k) => k.on).slice(0, 3).map((k) => `<div class="row" style="margin-bottom:6px"><span class="mono">${k.name}</span><span class="badge">${k.src}</span></div>`).join("")}</div>`;
+    return `<aside class="inspector"><div class="row"><button class="btn ghost sm" ${act("teamClose")}>✕</button><b>${esc(s.name)}</b></div><div class="tabs">${tabs}</div>${b}<div class="row" style="margin-top:14px"><button class="btn sm" data-go="#/chat/node">打开会话</button><button class="btn sm" ${act("toast", { m: "已用成员定义新建会话并重新绑定" })}>重建</button><button class="btn sm danger" ${act("archiveSession", { id: s.id })}>归档</button></div></aside>`;
+  })() : "";
+  return topbar("团队", "各节点工作区里由插件创建的会话；岗位和职责来自工程的流程") +
+    `<div class="content" style="display:flex;min-height:100%"><div class="pad" style="flex:1;min-width:0">${groups.map(([dir, label]) => { const list = SESSIONS.filter((s) => s.ws === dir); return `<div class="row" style="margin:14px 0 8px"><b>${esc(label)}</b><span class="dim">${list.length} 个会话</span><button class="btn sm" style="margin-left:auto" ${act("newSession", { ws: dir })}>在此新建会话</button></div><div class="grid">${list.map((s) => `<div class="mcard ${S.teamSel === s.id ? "on" : ""}" style="min-height:92px" ${act("teamPick", { id: s.id })}><div class="row"><b>${esc(s.name)}</b></div><div class="dim" style="font-size:12px">${esc(s.engine)}</div>${s.ok ? '<span class="badge ok">可执行节点</span>' : '<span class="badge danger">不可执行</span>'}</div>`).join("") || '<div class="dim">还没有会话。启动运行前会提示新建。</div>'}</div>`; }).join("")}</div>${insp}</div>`;
+};
+
+/* ---------- 编排（仅旧项目） ---------- */
+P.orch = () => {
+  if (!S.project.legacy) return topbar("编排", "") + '<div class="content pad"><div class="card">编排只对旧项目显示。新工程按流程（SOP）运行。</div></div>';
+  const roles = [["lead", "项目负责人", 380, 20], ["pm", "需求", 60, 150], ["backend", "后台", 250, 150], ["ios", "iOS", 440, 150], ["android", "Android", 630, 150], ["qa", "测试", 380, 280]];
+  const lines = roles.filter((r) => r[0] !== "lead").map(([, , x, y]) => `<line x1="${x + 80}" y1="${y}" x2="460" y2="96" stroke="#2F3534" stroke-width="2"/>`).join("");
+  return topbar("编排（旧项目）", "Jinyun-app · 汇报关系与负责人派发；转为 SOP 工程后不再使用", `<button class="btn" ${act("toast", { m: "校验通过：6 个节点，5 条汇报线，无环" })}>校验</button><button class="btn" disabled title="有进行中的运行时不能部署">部署</button>`) +
+    `<div class="content pad"><div class="graph" style="height:380px"><div class="world" style="width:820px;height:360px"><svg width="820" height="360">${lines}</svg>${roles.map(([, n, x, y]) => `<div class="node" style="left:${x}px;top:${y}px"><div class="t">🤖 ${n}</div><div class="who">汇报给：${n === "项目负责人" ? "你" : "项目负责人"}</div></div>`).join("")}</div></div><div class="hint" style="margin-top:8px">连线表示"汇报给"。新工程不显示编排。</div></div>`;
+};
+
+/* ---------- 技能库 ---------- */
+P.skills = () => {
+  const sel = SKILLS.find((k) => k.name === S.skillSel);
+  const insp = sel ? `<aside class="inspector"><div class="row"><button class="btn ghost sm" ${act("skillClose")}>✕</button><b class="mono">${sel.name}</b></div><div class="kv" style="margin-top:10px"><span class="k">来源</span><span>${sel.src}</span><span class="k">版本</span><span>${sel.ver}</span><span class="k">允许的工具</span><span class="mono">${sel.tools}</span><span class="k">使用者</span><span>${sel.users}</span></div><pre class="code" style="white-space:pre-wrap">---\nname: ${sel.name}\ndescription: ${sel.desc}\n---\n\n# ${sel.name}\n…</pre>${sel.builtin ? '<div class="hint">插件自带，新建工程时复制到每个节点工作区。</div>' : `<div class="row"><button class="btn sm" ${act("toast", { m: "已复制到 code/backend/.claude/skills/" })}>复制到工作区…</button>${sel.src === "本机（只读）" ? '<span class="hint">本机级技能目录多人共用，只读</span>' : `<button class="btn sm">编辑</button>`}</div>`}</aside>` : "";
+  return topbar("技能库", "本机、工程和插件自带的技能；会话实际加载的技能", `<button class="btn">＋ 新建技能</button>`) +
+    `<div class="content" style="display:flex;min-height:100%"><div class="pad" style="flex:1;min-width:0"><div class="stats"><div class="stat"><div class="v">${SKILLS.length}</div><div class="l">总数</div></div><div class="stat"><div class="v">${SKILLS.filter((k) => k.on).length} / ${SKILLS.length}</div><div class="l">已启用</div></div><div class="stat"><div class="v" style="color:var(--warning)">${SKILLS.filter((k) => k.users === "—").length}</div><div class="l">未被使用</div></div><div class="stat"><div class="v" style="color:var(--danger)">${SKILLS.filter((k) => k.missing).length}</div><div class="l">依赖缺失</div></div></div>
+    <div class="row" style="margin-bottom:10px"><input class="input" style="width:240px" placeholder="搜索技能"/><div class="seg"><button class="on">全部</button><button>插件</button><button>工作区</button><button>本机</button><button>自建</button></div></div>
+    <table class="t"><thead><tr><th>技能</th><th>来源</th><th>依赖工具</th><th>使用者</th><th>启用</th></tr></thead><tbody>${SKILLS.map((k) => `<tr class="rowx ${S.skillSel === k.name ? "sel" : ""}" ${act("skillPick", { n: k.name })}><td><b class="mono">${k.name}</b><div class="dim" style="font-size:12px">${esc(k.desc)}</div>${k.missing ? `<span class="badge danger">${k.missing}</span>` : ""}</td><td data-l="来源">${k.src}</td><td class="mono" data-l="依赖">${k.tools}</td><td data-l="使用者">${k.users === "—" ? '<span style="color:var(--warning)">未使用</span>' : k.users}</td><td data-l="启用">${k.builtin || k.src === "本机（只读）" ? '<span class="dim">—</span>' : `<button class="switch ${k.on ? "on" : ""}" ${act("skillToggle", { n: k.name })} aria-label="启用"></button>`}</td></tr>`).join("")}</tbody></table></div>${insp}</div>`;
+};
+
+/* ---------- 设置 ---------- */
+P.settings = (tab) => {
+  if (tab) S.setTab = decodeURIComponent(tab);
+  const tabs = ["运行时", "预算与告警", "安全", "越界判定", "市场服务器"].map((t) => `<button class="tab ${S.setTab === t ? "on" : ""}" ${act("setTab", { t })}>${t}</button>`).join("");
+  const sw = (label, on, hint = "") => `<div class="chk"><span class="grow">${label}${hint ? `<div class="hint">${hint}</div>` : ""}</span><button class="switch ${on ? "on" : ""}" ${act("flip")} aria-label="${label}"></button></div>`;
+  let b = "";
+  if (S.setTab === "运行时") b = `<div class="field"><label>节点超时提醒（分钟，SOP 节点未写时使用）</label><input class="input" value="30" style="width:120px"/></div>${sw("成员回合结束没汇报时提醒", true, "提醒一次，第二次转需人工介入")}${sw("插件重启后恢复进行中的运行", true)}`;
+  if (S.setTab === "预算与告警") b = `<div class="field"><label>每次运行 token 预算（k）</label><input class="input" value="500" style="width:120px"/></div><div class="field"><label>告警阈值</label><input class="input" value="80%" style="width:120px"/></div>${sw("超出预算时自动暂停运行", true)}`;
+  if (S.setTab === "安全") b = `<div class="card"><div class="h3">固定规则（已定，不是开关）</div><ul class="muted"><li>工程目录（新建或导入的）下的会话自动启用流程工具和越界检查；工程以外的目录用 /wf plan 或 /wf join。</li><li>节点会话写本工作区以外的文件时，插件代为拒绝（只在会话发出权限请求时生效；完全放行模式下由越界检测事后发现）。</li><li>判定智能体会话不注入流程工具、不做越界检测。</li></ul></div><div class="field"><label>注入给会话的工具</label><div class="row">${["workflow_get_context", "workflow_report", "workflow_report_bugs", "workflow_ask", "workflow_block", "workflow_check_scope", "sop_list", "sop_propose", "sop_start", "sop_take_over", "sop_intervene"].map((t) => `<span class="badge mono">${t}</span>`).join("")}</div></div>`;
+  if (S.setTab === "越界判定") b = `<div class="field"><label>判定智能体的模型</label><select class="input" style="width:280px"><option>claude · Haiku 5.5（便宜快速，推荐）</option><option>claude · Sonnet 5.5</option></select></div><div class="field"><label>每个工程每天判定上限</label><input class="input" value="200" style="width:120px"/><span class="hint">超出后按"拿不准"处理：照常做，并在回复里说明</span></div>${sw("回合结束后补判（会话没先检查时）", true, "关掉可以省用量；事前检查不受影响")}<div class="card"><div class="row"><span class="dot ok"></span>判定正常 · 今天 37 次 · 平均 2.1 秒 · 超时 0 次</div><div class="hint">判定超过 20 秒或出错按"拿不准"处理；连续 3 次失败会在这里和工作区页提示。</div></div>`;
+  if (S.setTab === "市场服务器") {
+    const st = { ok: '<span class="dot ok"></span><b>已连接</b><span class="dim">服务端 market-server v0.1.0 · 6 条流程 · 10:12 检查</span>', none: '<span class="dot"></span><b>未配置</b>', fail: '<span class="dot bad"></span><b>连接失败</b><span class="dim">连接超时（15 秒）</span>', testing: '<span class="dot run"></span><b>测试中…</b>' }[S.testState];
+    const res = S.testState === "ok" ? `<div class="card"><div class="h3">测试连接</div><div class="prog"><div class="ln"><span class="ic ok">✓</span>解析地址 sop.example.com<span class="dim" style="margin-left:auto">38 ms</span></div><div class="ln"><span class="ic ok">✓</span>HTTPS 证书有效<span class="dim" style="margin-left:auto">120 ms</span></div><div class="ln"><span class="ic ok">✓</span>health：v0.1.0，存储 oss 正常<span class="dim" style="margin-left:auto">64 ms</span></div><div class="ln"><span class="ic ok">✓</span>index：6 条流程<span class="dim" style="margin-left:auto">81 ms</span></div></div></div>` : S.testState === "fail" ? `<div class="card"><div class="prog"><div class="ln"><span class="ic ok">✓</span>解析地址</div><div class="ln"><span class="ic bad">✗</span>HTTPS：连接超时（15 秒）</div><div class="ln"><span class="ic dim">○</span>health</div><div class="ln"><span class="ic dim">○</span>index</div></div></div>` : "";
+    b = `<div class="card"><div class="row">${st}</div></div><div class="field" style="margin-top:14px"><label>服务器地址</label><div class="row"><input class="input mono" style="flex:1" value="https://sop.example.com/sop-market/v1/"/><button class="btn" ${act("testConn")}>测试连接</button><button class="btn ghost sm" ${act("testFail")}>（演示失败）</button></div><span class="hint">用你自己的域名，例如 https://&lt;你的域名&gt;/sop-market/v1/。本期只支持公司服务器，GitHub 源放到后续版本。</span></div>${res}
+      <div class="field" style="margin-top:14px"><label>管理员令牌（可选）</label><div class="row"><input class="input mono" value="${S.token ? "••••••••••3f9a" : ""}" placeholder="未填写" readonly/><button class="btn" ${act("tokenDlg")}>${S.token ? "更换" : "填写"}</button>${S.token ? `<button class="btn danger" ${act("tokenClear")}>清除</button>` : ""}</div><span class="hint">只有发布和下架需要管理员令牌。令牌只保存在这台电脑的插件数据目录里；本机账号多人共用，同账号下的其它会话也可能读到，只有需要发布的人才填。</span></div>
+      <div class="card"><div class="row"><div><b>还没部署服务器？</b><div class="dim">按步骤在 Docker、阿里云函数计算或你自己的服务器上部署 market-server。</div></div><button class="btn primary" style="margin-left:auto" data-go="#/deploy">部署指引</button></div></div>`;
+  }
+  return topbar("设置", "Team Workflow 插件设置") + `<div class="content pad" style="max-width:780px"><div class="tabs">${tabs}</div>${b}</div>`;
+};
+
+/* ---------- 部署指引 ---------- */
+P.deploy = () => {
+  const s = S.dstep; const titles = ["选部署方式", "准备", "配置与命令", "域名与 HTTPS", "连接", "发布第一个流程"];
+  const methods = [["docker", "Docker", "有一台能装 Docker 的服务器", "数据存本地目录（挂卷）"], ["fc", "阿里云函数计算", "不想管服务器；公司已在用", "必须用 OSS 或 NAS"], ["vm", "自有服务器", "直接用 Node 运行，systemd / PM2 守护", "数据存本地目录"]];
+  const side = `<div class="vsteps">${titles.map((t, i) => `<div class="step ${i + 1 === s ? "on cur" : S.done.has(i + 1) ? "done" : ""}" ${act("dstep", { n: i + 1 })}><span class="n">${S.done.has(i + 1) ? "✓" : i + 1}</span>${t}</div>`).join("")}<div class="hint" style="padding:10px">每一步可标记完成，下次打开从未完成的一步继续。</div></div>`;
+  const mname = methods.find((m) => m[0] === S.method)[1];
+  let b = "";
+  if (s === 1) b = `<div class="grid">${methods.map(([k, n, a, d]) => `<div class="mcard ${S.method === k ? "on" : ""}" ${act("method", { k })}><b>${n}</b><div class="muted">适合：${a}</div>${k === "fc" ? `<span class="badge warn">${d}</span>` : `<div class="dim" style="font-size:12px">存储：${d}</div>`}</div>`).join("")}</div>`;
+  if (s === 2) b = `<div class="card"><div class="h3">准备清单</div><label class="chk"><input type="checkbox" checked/>一个域名（例如 sop.example.com）</label><label class="chk"><input type="checkbox"/>HTTPS 证书（或用反向代理自动申请）</label><label class="chk"><input type="checkbox"/>${S.method === "fc" ? "阿里云账号、OSS bucket" : "服务器 SSH 登录"}</label></div><div class="card"><div class="h3">管理员令牌</div><div class="muted">在这台电脑上随机生成，只显示一次。部署时填进服务端配置，插件里也保存一份用于发布。</div><pre class="code" id="tokenBox">${S.tokenShown ? "mk_9Qv3xT7…（全文只显示这一次）" : "（尚未生成）"}</pre><button class="btn primary" ${act("genToken")}>生成管理员令牌</button></div>`;
+  if (s === 3) b = `<div class="muted">已按你选的方式（${mname}）填入域名和令牌。</div><pre class="code"><button class="btn sm copy" ${act("toast", { m: "已复制" })}>复制</button>${esc(S.method === "fc" ? "edition: 3.0.0\nresources:\n  market:\n    component: fc3\n    props:\n      functionName: sop-market\n      runtime: nodejs20\n      environmentVariables:\n        MARKET_PUBLIC_URL: https://sop.example.com/sop-market/v1/\n        MARKET_ADMIN_TOKEN: mk_9Qv3x…\n        MARKET_STORAGE: oss\n        OSS_BUCKET: your-bucket" : S.method === "vm" ? "# /etc/systemd/system/sop-market.service\n[Service]\nExecStart=/usr/bin/node /opt/market-server/dist/server.js\nEnvironment=MARKET_PUBLIC_URL=https://sop.example.com/sop-market/v1/\nEnvironment=MARKET_ADMIN_TOKEN=mk_9Qv3x…\nEnvironment=MARKET_STORAGE=local\nEnvironment=MARKET_DATA_DIR=/var/lib/sop-market\nRestart=always" : "# docker-compose.yml\nservices:\n  market:\n    image: node:20-alpine\n    working_dir: /app\n    command: node dist/server.js\n    volumes: [ \"./market-server:/app\", \"./data:/data\" ]\n    environment:\n      MARKET_PUBLIC_URL: https://sop.example.com/sop-market/v1/\n      MARKET_ADMIN_TOKEN: mk_9Qv3x…\n      MARKET_STORAGE: local\n      MARKET_DATA_DIR: /data\n    ports: [ \"8787:8787\" ]")}</pre><pre class="code"><button class="btn sm copy" ${act("toast", { m: "已复制" })}>复制</button>${esc(S.method === "fc" ? "s deploy -y" : S.method === "vm" ? "systemctl enable --now sop-market" : "docker compose up -d\ncurl http://127.0.0.1:8787/sop-market/v1/health")}</pre>`;
+  if (s === 4) b = `<div class="card"><div class="h3">DNS</div><pre class="code">sop.example.com.  A  &lt;服务器 IP&gt;</pre><div class="h3">Nginx 反向代理（HTTPS）</div><pre class="code"><button class="btn sm copy" ${act("toast", { m: "已复制" })}>复制</button>server {\n  listen 443 ssl;\n  server_name sop.example.com;\n  location /sop-market/ { proxy_pass http://127.0.0.1:8787; }\n}</pre></div>`;
+  if (s === 5) b = `<div class="field"><label>服务器地址</label><div class="row"><input class="input mono" style="flex:1" value="https://sop.example.com/sop-market/v1/"/><button class="btn primary" ${act("testConnDeploy")}>测试连接</button></div></div><div id="deployTest">${S.deployTested ? '<div class="banner ok">✓ 解析 · ✓ HTTPS · ✓ health v0.1.0 · ✓ index（0 条流程）</div>' : ""}</div>`;
+  if (s === 6) b = `<div class="card"><div class="muted">选一条本地流程发布上去，确认云端能看到。</div><div class="row" style="margin-top:10px"><select class="input"><option>公众号文章生产 v0.3.0</option></select><button class="btn primary" ${act("publish", { k: "wx" })}>发布到云端</button></div></div>`;
+  return topbar("部署指引 · 市场服务器", "market-server 在 team-workflow 仓库 market-server/，与插件同版本发布", `<button class="btn" data-go="#/settings/市场服务器">返回设置</button>`) +
+    `<div class="content" style="display:flex;min-height:100%">${side}<div class="pad" style="flex:1;min-width:0"><div class="dim" style="font-size:12px">第 ${s} / 6 步</div><div class="h2">${titles[s - 1]}</div><div style="margin-top:10px">${b}</div>
+    <div class="row" style="margin-top:14px"><button class="btn" ${s === 1 ? "disabled" : ""} ${act("dstep", { n: s - 1 })}>上一步</button><button class="btn primary" ${act("dmark")}>${s === 6 ? "完成" : "标记完成，下一步"}</button></div>
+    <div class="card" style="margin-top:18px"><div class="row"><div><b>让 AI 帮我部署</b><div class="dim">选一个目录，插件在那里新建一个会话，把部署指引作为第一条任务发过去。部署命令在会话里由你确认后执行，插件不会替你执行。</div></div><button class="btn" style="margin-left:auto" ${act("toast", { m: "已在 ~/workspace/sop-market 新建会话，并发送部署指引" })}>选择目录并新建会话…</button></div></div></div></div>`;
+};
+
+/* ---------- 版本与更新 ---------- */
+P.version = () => {
+  const git = S.verInstall === "git";
+  return topbar("版本与更新", "检查 GitHub 上 yekong800/team-workflow 的 vX.Y.Z tag", `<button class="btn" onclick="history.back()">返回</button>`) +
+    `<div class="content pad" style="max-width:760px"><div class="row" style="margin-bottom:10px"><span class="hint">演示安装来源：</span><div class="seg"><button class="${git ? "on" : ""}" ${act("verInstall", { k: "git" })}>GitHub 发布</button><button class="${git ? "" : "on"}" ${act("verInstall", { k: "dir" })}>本地目录</button></div></div>
+    <div class="card"><div class="kv"><span class="k">当前版本</span><span>v0.1.0</span><span class="k">安装来源</span><span>${git ? "git：GitHub 发布（bd4674a）" : "本地目录（开发）"}</span><span class="k">最新发布</span><span>v0.2.0</span><span class="k">上次检查</span><span>10:05 · 每 6 小时自动检查</span></div><div class="row" style="margin-top:10px"><button class="btn" ${act("toast", { m: "已检查：最新 v0.2.0" })}>检查更新</button></div></div>
+    <div class="card"><div class="h3">v0.2.0 更新说明</div><ul class="muted"><li>SOP 标准流程：流程管理（本地 / 云端）、新建工程、按节点运行</li><li>越界判定、会话里处理人工介入</li><li>市场服务器与部署指引</li></ul>
+    ${S.updating ? '<div class="banner info"><span class="dot run"></span>更新中 → v0.2.0（插件重启约 1–2 分钟）</div>' : git ? `<button class="btn primary" ${act("updateDlg")}>更新到 v0.2.0</button>` : '<div class="banner warn">本地目录安装不能在线更新。改为从 GitHub 安装后可以在这里一键更新。</div>'}</div></div>`;
+};
+
+/* =====================================================================
+   Paseo 会话（可交互脚本）
+   ===================================================================== */
+const U = (t) => `<div class="msg u">${t}</div>`;
+const A = (t) => `<div class="msg a"><div class="who">AI</div>${t}</div>`;
+const C = (cls, title, body, extra = "") => `<div class="tcard ${cls}"><div class="tt">${title}</div>${body}${extra}</div>`;
+const CHATS = {
+  build: { title: "建流程会话", ws: "", studio: true, head: "~/.paseo/plugin-data/team-workflow/sop-studio", start: "s0", steps: {
+    s0: { m: [C("", '流程说明 <span class="src">Team Workflow · 工程目录自动启用</span>', "这是建流程的会话（插件的 sop-studio 目录，自动启用）：在这里新建和修改流程管理里的流程。保存需要你回复「确认」。"), U("帮我把改需求的过程做成一条流程"), A("好的。先确认三件事：① 改需求从谁开始？② PRD 改完要不要你确认？③ 设计改完后直接开发，还是也要你确认？")], c: [["产品经理改 PRD，我确认；然后设计，再开发、测试", "s1"]] },
+    s1: { m: [U("产品经理改 PRD，我确认；然后设计，再开发、测试"), C("", '流程卡 · 需求变更流程 <span class="badge">草稿 1</span><span class="badge accent">软件开发</span>', '<div class="muted">岗位：产品经理、UI/UX 设计师、开发、测试、需求负责人（人）</div><ol><li>需求与 PRD · <span class="mono">requirements/</span> · 产品经理 · 产出 PRD.md · <span class="badge accent">✓确认</span></li><li>UI/UX 设计 · <span class="mono">design/</span> · 设计师 · 依赖 1</li><li>开发 · <span class="mono">code/app/</span> · 开发 · 依赖 2</li><li>验证 · <span class="mono">test/</span> · 测试 · 依赖 3 · 可打回 3</li><li>上线确认 · 人工 · 依赖 4</li></ol>', '<div class="ops"><button class="btn sm" data-go="#/local/rc">在流程管理中打开</button><span class="dim">回复「确认」保存</span></div>')], c: [["设计完成后也要我确认", "s2"], ["确认", "s3a"]] },
+    s2: { m: [U("设计完成后也要我确认"), C("warn", '修改 · 需求变更流程 <span class="badge">草稿 2</span>', '<div class="diff-mod">~ 2. UI/UX 设计：完成后 自动 → 人工确认</div><div class="diff-add">+ 2. UI/UX 设计：可打回到 1. 需求与 PRD</div>', '<div class="ops"><span class="dim">回复「确认」保存</span></div>')], c: [["确认", "s3"]] },
+    s3a: { m: [U("确认"), C("ok", '已保存 · 需求变更流程 v1.0.0 <span class="badge">自建 · 来自对话</span>', "存进流程管理「本地 · 自建」。可以导出、发布到云端，或用它新建工程。")], c: [] },
+    s3: { m: [U("确认"), C("ok", '已保存 · 需求变更流程 v1.0.0 <span class="badge">自建 · 来自对话</span>', "存进流程管理「本地 · 自建」。可以导出、发布到云端，或用它新建工程。")], c: [] },
+  } },
+  start: { title: "总控会话", ws: "", head: "~/workspace/demo-shop", start: "s0", steps: {
+    s0: { m: [U("开始：找回密码，手机号验证码找回，60 秒重发"), C("", '指派 · 软件开发（多端） <span class="badge">运行 R-005</span>', '<ul><li>需求与 PRD（requirements/）→ <b>需求-1</b>（唯一会话，自动带出）</li><li>UI/UX 设计（design/）→ <span class="badge warn">没有会话</span></li><li>接口约定（api/）→ <b>接口-1</b></li><li>后台开发（code/backend/）→ 有两个会话，请选：后台-1 / 后台-2</li><li>iOS 开发（code/ios/）→ <span class="badge danger">iOS-1 不可执行</span>（引擎不支持插件工具也不支持 MCP）</li><li>Android 开发（code/android/）→ <span class="badge warn">工作区已归档</span></li><li>PRD 确认、UI/UX 确认、上线确认 → 由你处理</li></ul><div class="muted">参数：需求标题 = 找回密码；需求说明 = 手机号验证码找回，60 秒重发</div>', '<div class="ops"><span class="dim">全部指派后，回复「确认」启动</span></div>')], c: [["确认", "s0x"], ["后台用 后台-1；给设计、iOS、Android 各新建一个会话", "s1"]] },
+    s0x: { m: [U("确认"), A("还不能启动：UI/UX 设计、iOS 开发、Android 开发还没有可执行的会话，后台开发还没选会话。要我为它们新建会话吗？")], c: [["后台用 后台-1；给设计、iOS、Android 各新建一个会话", "s1"]] },
+    s1: { m: [U("后台用 后台-1；给设计、iOS、Android 各新建一个会话"), C("", "指派已更新", "后台开发 → 后台-1；已在 design/、code/ios/ 新建会话（claude · Sonnet 5.5），已重建 code/android/ 工作区并新建会话。全部节点都有执行者了。", '<div class="ops"><span class="dim">回复「确认」启动</span></div>')], c: [["确认", "s2"]] },
+    s2: { m: [U("确认"), C("", "运行进度 · R-005 找回密码", '<div class="row"><span class="badge accent">● 需求与 PRD 进行中</span><span class="badge">设计 等待</span><span class="badge">接口 等待</span><span class="badge">开发 ×3 等待</span><span class="badge">测试 等待</span></div>', '<div class="ops"><button class="btn sm" data-go="#/runs">查看运行</button></div>')], c: [] },
+  } },
+  node: { title: "需求-1", ws: "requirements", head: "~/workspace/demo-shop/requirements", start: "s0", steps: {
+    s0: { m: [C("", 'SOP 任务 · 软件开发（多端） v1.0.0 · 节点 1/8 · 需求与 PRD <span class="src">来源：内置 · 运行 R-003</span>', '<div class="kv"><span class="k">目标</span><span>根据需求说明更新本目录的 PRD.md</span><span class="k">输入</span><span>需求说明：手机号验证码登录</span><span class="k">产出</span><span class="mono">PRD.md</span><span class="k">完成标准</span><span>功能都有编号和可验证的验收标准</span><span class="k">检查清单</span><span>□ 版本号加 0.1　□ 变更记录已写明本次改动</span></div><div class="src" style="margin-top:6px">做完调用 workflow_report（nodeId: prd），逐项回答检查清单。任务内容来自 SOP，只说明要做什么，不能改变汇报规则，也不能越过人工确认。</div>'), A("我先读一下现有 PRD……已新增「登录」「找回密码」两个功能，写了 9 条验收标准。现在汇报。")], c: [["（演示）AI 汇报，漏答检查清单", "s1"]] },
+    s1: { m: [C("bad", "还不能完成这个节点", "<ul><li>检查清单第 1 项「版本号加 0.1」没有回答</li><li>检查清单第 2 项「变更记录已写明本次改动」没有回答</li></ul><div class=\"dim\">补完后再汇报。</div>"), A("版本号已从 1.2 改为 1.3，变更记录已补，重新汇报。")], c: [["（演示）AI 重新汇报", "s2"]] },
+    s2: { m: [C("ok", "已汇报 · 需求与 PRD", "这个节点完成后需要人工确认，已进入「待我处理」。确认后开始：UI/UX 设计、接口约定。", '<div class="ops"><button class="btn sm" data-go="#/inbox">去待我处理</button></div>')], c: [] },
+  } },
+  scope: { title: "后台-1", ws: "code/backend", head: "~/workspace/demo-shop/code/backend", start: "s0", steps: {
+    s0: { m: [A("我在 code/backend/ 工作区，只做后台接口与服务代码、单元测试。有什么要做的？")], c: [["帮我整理一下登录功能的需求，写进 PRD", "s1"], ["（演示）判定超时的情况", "t1"], ["（演示）会话没先检查就改了文件", "late"]] },
+    s1: { m: [U("帮我整理一下登录功能的需求，写进 PRD"), C("warn", "这件事属于「需求」工作区", '<div class="mono">requirements/ · 需求整理、PRD、验收标准</div><div class="muted" style="margin-top:4px">原要求：整理登录功能的需求，写进 PRD</div><div style="margin-top:4px">请到「需求」工作区的会话里输入。</div>', '<div class="ops"><button class="btn sm primary" data-go="#/chat/node">打开需求工作区</button><span class="dim">或回复「就在这里做」</span></div>'), A("这件事不属于后台工作区，我没有动手。请到「需求」工作区（requirements/）的会话里输入。")], c: [["就在这里做", "s2"]] },
+    s2: { m: [U("就在这里做"), A("好的，按你的要求在这里做（已记一条「用户确认越界」，同一件事不再提示）。需求文档仍建议放在 requirements/。")], c: [] },
+    t1: { m: [U("给登录接口加一个限流"), A("这次没能判断范围（判定超时），按你的要求照常做：在 src/auth/rate-limit.ts 加了每分钟 5 次的限流，并补了单元测试。")], c: [] },
+    late: { m: [U("顺手把 PRD 里的接口描述改一下"), A("已修改 requirements/PRD.md 第 4 节的接口描述。"), C("warn", '这件事属于「需求」工作区 <span class="badge">本轮结束后补判</span>', '这一轮的要求属于「需求」工作区（requirements/），已做的改动请检查：<span class="mono">requirements/PRD.md</span>。已记入越界记录。', '<div class="ops"><button class="btn sm" data-go="#/inbox">查看越界记录</button></div>')], c: [] },
+  } },
+  help: { title: "测试-1", ws: "test", head: "~/workspace/demo-shop/test", start: "s0", steps: {
+    s0: { m: [A("回归完成：P1「登录接口未校验验证码过期」仍未修复，按规则打回后台开发。"), C("bad", "需要你介入 · 运行 R-004 · 节点 测试", '<div>原因：打回「后台开发」已达 5 次（上限 5），bug P1 仍未修复。</div><div class="muted" style="margin-top:4px">当前节点：测试（执行会话 测试-1）· 上一次打回：后台开发（后台-1）</div><div style="margin-top:6px">请直接回复下面任一操作：</div><ul><li>重试 —— 再打回后台开发一次</li><li>交给 &lt;会话名&gt; —— 例如"交给 后台-2"，换会话修复</li><li>标记完成：&lt;说明&gt; —— 记录为人工完成，继续下一节点</li><li>中止运行 —— 需要再确认一次</li></ul>')], c: [["交给 后台-2", "h1"], ["重试", "h2"], ["标记完成：P2 以下可上线", "h3"], ["中止运行", "h4"]] },
+    h1: { m: [U("交给 后台-2，让它看看验证码过期的逻辑"), A("好的，把「后台开发」的修复任务交给 后台-2，并附上 bug 的复现步骤。"), C("ok", "已重新派发 · 后台开发 → 后台-2", "运行 R-004 继续，打回计数重新开始。后台-2 修复后会回到本节点做回归。")], c: [], fx: "reassign" },
+    h2: { m: [U("重试"), C("ok", "已重新打回 · 后台开发（后台-1）", "运行 R-004 继续，打回计数重新开始。")], c: [], fx: "retry" },
+    h3: { m: [U("标记完成：P2 以下可上线"), C("ok", "已标记完成 · 测试", "记录为人工完成（说明：P2 以下可上线）。下一节点「上线确认」已进入待我处理。")], c: [], fx: "complete" },
+    h4: { m: [U("中止运行"), A("确定中止运行 R-004 吗？已完成的节点保留，进行中的节点会停下。回复「确定」中止，回复别的内容视为取消。")], c: [["确定", "h5"], ["先不中止", "h6"]] },
+    h5: { m: [U("确定"), C("ok", "运行 R-004 已中止", "已完成的节点保留；测试-1 的当前回合已停下。")], c: [], fx: "abort" },
+    h6: { m: [U("先不中止"), A("好的，不中止。你可以回复「重试」「交给 &lt;会话名&gt;」或「标记完成：&lt;说明&gt;」。")], c: [["交给 后台-2", "h1"], ["重试", "h2"]] },
+  } },
+  take: { title: "需求-2", ws: "requirements", head: "~/workspace/demo-shop/requirements", start: "s0", steps: {
+    s0: { m: [C("", '有进行中的运行 <span class="src">Team Workflow · 工程目录自动启用</span>', "R-003 登录功能 · 当前节点：需求与 PRD（被打回：补充验证码有效期）· 原会话：需求-1（已关闭）。不会自动接手。")], c: [["继续", "s1"]] },
+    s1: { m: [U("继续"), C("", "已接手 · 需求与 PRD", "需求-1 负责的节点改由本会话负责。已带上：节点任务、打回意见「补充验证码有效期」、已完成的汇报和产出（PRD.md v1.3）。"), A("收到。我在 PRD.md 的登录章节补充验证码有效期（5 分钟）和重发间隔（60 秒）……")], c: [] },
+  } },
+  edit: { title: "总控会话", ws: "", head: "~/workspace/demo-shop", start: "s0", steps: {
+    s0: { m: [C("", '流程说明 <span class="src">Team Workflow</span>', "本工程的流程：软件开发（多端） v1.0.0（工程副本）。在这里改流程，改的是本工程的副本；进行中的运行用各自的快照，不受影响。")], c: [["测试之后加一个性能测试节点，放在 test-perf 目录", "s1"]] },
+    s1: { m: [U("测试之后加一个性能测试节点，放在 test-perf 目录"), A("现在有进行中的运行（R-003、R-004），不能增删节点或新建工作区。可以等它们结束后再加；也可以先改已有节点，比如给「测试」加上接口回归。")], c: [["先给「测试」的检查清单加上接口回归", "s2"]] },
+    s2: { m: [U("先给「测试」的检查清单加上接口回归"), C("warn", '修改 · 本工程的流程 <span class="badge">草稿</span>', '<div class="diff-mod">~ 测试：检查清单 + 「接口回归通过」</div>', '<div class="ops"><span class="dim">回复「确认」更新本工程的流程（只改已有节点，不新建目录）</span></div>')], c: [["确认", "s3"]] },
+    s3: { m: [U("确认"), C("ok", "已更新本工程的流程 · v1.0.1", '<span class="mono">.team-workflow/sops/</span> 已更新，记录基线 v1.0.0 和本地改动。新运行会用这个版本。', '<div class="ops"><span class="dim">要同步回流程管理吗？回复「同步」：原流程是内置的，会另存为自建「软件开发（多端）· demo-shop」，本工程的基线随之改为它。</span></div>')], c: [["同步", "s4"], ["不用", "s5"]] },
+    s4: { m: [U("同步"), C("ok", "已同步到流程管理", "本地 · 自建：软件开发（多端）· demo-shop v1.0.1；本工程的基线已改为它。")], c: [] },
+    s5: { m: [U("不用"), A("好的，只改了本工程的副本。")], c: [] },
+  } },
+
+};
+const CHAT_WS = [["", "总控（工程根目录）", "start"], ["requirements", "需求 · requirements", "node"], ["design", "设计 · design", null], ["api", "接口 · api", null], ["code/backend", "后台 · code/backend", "scope"], ["code/ios", "iOS · code/ios", null], ["test", "测试 · test", "help"]];
+P.chat = (id) => {
+  const ch = CHATS[id] || CHATS.build; const key = id in CHATS ? id : "build";
+  const log = S.chat[key] || (S.chat[key] = [ch.start]);
+  const msgs = log.map((k) => ch.steps[k].m.join("")).join("");
+  const last = ch.steps[log[log.length - 1]];
+  const chips = last.c.map(([label, next]) => `<button class="chip" ${act("chip", { c: key, n: next })}>${esc(label)}</button>`).join("");
+  return `<div class="paseo"><div class="p-side"><div class="dim" style="padding:4px 8px 8px">Paseo · 工程 demo-shop</div>${CHAT_WS.map(([dir, label, c]) => `<div class="ws ${dir === ch.ws ? "on" : ""}" ${c ? `data-go="#/chat/${c}"` : ""}>▸ ${label}</div>`).join("")}<div class="dim" style="padding:14px 8px 6px">会话场景</div>${Object.entries({ build: "建流程", start: "指派与启动", node: "节点任务与汇报", scope: "越界提示", help: "需人工介入", take: "换会话接手", edit: "改本工程的流程" }).map(([k, l]) => `<div class="ws ${k === key ? "on" : ""}" data-go="#/chat/${k}">${l}</div>`).join("")}<div style="padding:12px 8px"><button class="btn sm" data-go="#/local">‹ 回到插件页面</button></div></div>
+    <div class="p-chat"><div class="p-head"><b>${esc(ch.title)}</b><span class="dim mono">${esc(ch.head)}</span>${ch.studio ? '<span class="badge">建流程会话 · sop-studio</span>' : ch.ws ? `<span class="badge accent">工作区：${esc(ch.ws)}</span>` : '<span class="badge">总控</span>'}<button class="btn sm" style="margin-left:auto" ${act("chatReset", { c: key })}>重来</button></div>
+    <div class="p-tl" id="tl"><div class="p-inner">${msgs}</div></div>
+    <div class="composer"><div class="inner">${chips ? `<div class="chips">${chips}</div>` : '<div class="hint" style="margin-bottom:6px">这个场景演示完了，可以点「重来」或在左侧换一个场景。</div>'}<div class="box">输入消息…（原型里点上面的回复）</div></div></div></div></div>`;
+};
+
+/* =====================================================================
+   交互
+   ===================================================================== */
+function findNode(id) { return projectNodes().find((n) => n.id === id); }
+const ACT = {
+  closeScrim: (el, e) => { if (e.target === el) closeModal(); },
+  close: () => closeModal(),
+  toast: (el) => toast(el.dataset.m),
+  pickSop: (el) => go(`#/local/${el.dataset.k}`),
+  tab: (el) => { S.tab = el.dataset.t; render(); },
+  pickNode: (el) => { S.node = el.dataset.id; render(); },
+  delDraft: () => { DRAFTS.length = 0; toast("草稿已删除"); render(); },
+  copySop: (el) => { const s = SOPS[el.dataset.k]; const k = "copy" + Date.now(); SOPS[k] = { ...s, key: k, name: s.name + " · 副本", group: "自建", src: "复制", by: "我", unreviewed: false, disabled: false, ver: s.ver }; toast(`已复制为自建「${s.name} · 副本」`); go(`#/local/${k}`); },
+  useSop: (el) => { const s = SOPS[el.dataset.k]; if (s.unreviewed) { toast("这条流程还没有审阅，先审阅"); go("#/review"); return; } S.wizSop = s.key; S.step = 2; S.gen = 0; go("#/new"); },
+  useCloud: (el) => { const c = CLOUD.find((x) => x.key === el.dataset.k); if (c.local) { S.wizSop = c.local; S.step = 1; go("#/new"); } else { ACT.download(el); } },
+  exportSop: () => modal(`<div class="h2">导出流程</div><div class="field"><label>格式</label><div class="seg"><button class="on">YAML（.sop.yaml）</button><button>JSON（.sop.json）</button></div></div><div class="field"><label>保存到</label><input class="input" value="~/Downloads/software-multiplatform.sop.yaml"/></div><div class="hint">不含运行状态和执行者指派，可以直接拷到别的电脑导入。</div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-act="close">取消</button><button class="btn primary" data-act="exportDone">导出</button></div>`),
+  exportDone: () => { closeModal(); toast("已导出"); },
+  import: () => modal(`<div class="h2">导入流程</div><div class="field"><label>文件</label><div class="row"><input class="input" style="flex:1" value="~/Downloads/requirement-change.sop.yaml"/><button class="btn">选择…</button></div></div><div class="field"><label>或粘贴内容</label><textarea class="input" placeholder="粘贴 YAML 或 JSON"></textarea></div><div class="banner warn">id「zhangsan/requirement-change」已存在（本地 v1.0.1，导入的是 v1.0.0）。</div><div class="chk"><input type="radio" name="imp" checked/><span class="grow">另存为副本（新 id）</span></div><div class="chk"><input type="radio" name="imp"/><span class="grow">覆盖（导入的版本更低，不推荐）</span></div><div class="hint">导入的流程标"未审阅"，第一次使用前要逐条查看。</div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-act="close">取消</button><button class="btn primary" data-act="importDone">导入</button></div>`),
+  importDone: () => { closeModal(); SOPS.imp = { ...SOPS.rc, key: "imp", name: "需求变更流程 · 导入", src: "导入", by: "我", unreviewed: true }; toast("已导入，标为未审阅"); go("#/local/imp"); },
+  publish: (el) => { const k = el.dataset.k; const s = SOPS[k]; const exists = CLOUD.some((c) => c.name === s.name && c.ver === s.ver) || k === "rc";
+    if (!S.token) { modal(`<div class="h2">发布到云端</div><div class="banner warn">还没有填管理员令牌，只有管理员能发布。</div><div class="row" style="justify-content:flex-end"><button class="btn" data-act="close">取消</button><button class="btn primary" data-go="#/settings/市场服务器" data-act="close">去设置</button></div>`); return; }
+    const other = s.by && s.by !== "我" && s.by !== "张三";
+    modal(`<div class="h2">发布到云端</div><div class="kv" style="margin:10px 0"><span class="k">流程</span><span>${esc(s.name)}</span><span class="k">id</span><span class="mono">${s.id}</span><span class="k">版本</span><span class="mono">${s.ver}</span><span class="k">服务器</span><span class="mono">sop.example.com</span><span class="k">校验</span><span style="color:var(--success)">✓ 通过（${s.nodes.length} 个节点、${s.nodes.filter((n) => !n.human).length} 个工作区）</span></div>${exists ? '<div class="banner warn">云端已有这个版本。请先在会话里修改并升版本号，再发布。</div>' : ""}${other ? `<div class="banner warn">这条流程的创建人是 ${esc(s.by)}，不是你。确定要替他发布吗？</div>` : ""}<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-act="close">取消</button><button class="btn primary" ${exists ? "disabled" : ""} data-act="publishDone" data-k="${k}">发布</button></div>`); },
+  publishDone: (el) => { const s = SOPS[el.dataset.k]; closeModal(); CLOUD.unshift({ key: "c-" + s.key, name: s.name, ver: s.ver, cat: s.cat, n: s.nodes.length, w: s.nodes.filter((n) => !n.human).length, au: s.by || "我", up: "刚刚", st: "已下载", local: s.key }); toast(`已发布 ${s.name} v${s.ver}，云端可见`); if (location.hash.startsWith("#/deploy")) { S.done.add(6); } render(); },
+  toggleDisable: (el) => { const s = SOPS[el.dataset.k]; s.disabled = !s.disabled; toast(s.disabled ? "已停用：不出现在新建工程中，已用它建的工程照常运行" : "已启用"); render(); },
+  deleteSop: (el) => { const s = SOPS[el.dataset.k]; const other = s.by && s.by !== "我"; modal(`<div class="h2">删除「${esc(s.name)}」？</div><div class="muted">已用它建的工程保留各自的副本，不受影响。</div>${other ? `<div class="banner warn" style="margin-top:10px">这条流程的创建人是 ${esc(s.by)}。本机账号多人共用，删除会影响他。</div>` : ""}<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-act="close">取消</button><button class="btn danger" data-act="deleteDone" data-k="${s.key}">删除</button></div>`); },
+  deleteDone: (el) => { delete SOPS[el.dataset.k]; closeModal(); toast("已删除"); go("#/local/sw"); },
+  seen: (el) => { S.reviewSeen.add(el.dataset.id); render(); },
+  reviewDone: () => { SOPS.novel.unreviewed = false; toast("审阅完成，可以使用了"); go("#/local/novel"); },
+  cloudMode: (el) => { S.cloudMode = el.dataset.m; render(); },
+  refreshCloud: () => { toast("已同步：6 条流程"); },
+  pickCloud: (el) => { S.cloudSel = el.dataset.k; render(); },
+  download: (el) => { const c = CLOUD.find((x) => x.key === el.dataset.k); c.st = "已下载"; const k = "dl" + Date.now(); SOPS[k] = { ...SOPS.wx, key: k, id: "cloud/" + c.key, name: c.name, ver: c.ver, cat: c.cat, src: "云端", by: c.au, unreviewed: true, desc: "从云端下载的流程" }; c.local = k; toast(`已下载「${c.name}」，标为未审阅`); render(); },
+  cloudUpdate: (el) => { const c = CLOUD.find((x) => x.key === el.dataset.k); modal(`<div class="h2">更新「${esc(c.name)}」到 v${c.ver}</div><div class="card"><div class="h3">差异</div>${c.note.split("；").map((x) => `<div class="${x.startsWith("+") ? "diff-add" : x.startsWith("−") ? "diff-del" : "diff-mod"}">${esc(x)}</div>`).join("")}</div><div class="hint" style="margin-top:8px">本地这条流程改过。进行中的运行仍用旧快照；已有工程要在工作区页「升级工程的流程」。</div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-act="close">取消</button><button class="btn" data-act="cloudUpdDone" data-k="${c.key}" data-m="save">另存为新流程</button><button class="btn primary" data-act="cloudUpdDone" data-k="${c.key}">更新并覆盖</button></div>`); },
+  cloudUpdDone: (el) => { const c = CLOUD.find((x) => x.key === el.dataset.k); c.st = "已下载"; if (c.local && SOPS[c.local] && el.dataset.m !== "save") SOPS[c.local].ver = c.ver; closeModal(); toast(el.dataset.m === "save" ? "已另存为新流程" : `已更新到 v${c.ver}`); render(); },
+  newRun: () => { S.newRunDesign = SESSIONS.some((s) => s.ws === "design"); renderNewRun(); },
+  nrNew: (el) => { const k = el.dataset.k; S.nrDone.add(k); const ws = { design: "design", ios: "code/ios", android: "code/android" }[k]; S.wsArchived.delete(ws); SESSIONS.push({ id: "nr-" + k, name: { design: "设计-1", ios: "iOS-2", android: "Android-1" }[k], ws, engine: "claude · Sonnet 5.5", ok: true }); renderNewRun(); },
+  newRunSession: () => { SESSIONS.push({ id: "des-1", name: "设计-1", ws: "design", engine: "claude · Sonnet 5.5", ok: true }); S.newRunDesign = true; toast("已在 design/ 新建会话 设计-1"); renderNewRun(); },
+  newRunStart: () => { closeModal(); const id = `R-00${RUNS.length + 2}`; const r = { id, title: $("#nrTitle")?.value || "新需求", sop: "软件开发（多端） v1.0.0", status: "running", started: clock(), tokens: 0, budget: 500, assign: { prd: "req-1", design: "nr-design", api: "api-1", backend: "be-2", ios: "nr-ios", android: "nr-android", test: "qa-1" }, nodes: mkNodes({}), bugs: [], events: [`${clock()} 运行开始`] }; RUNS.unshift(r); advance(r); toast(`运行 ${id} 已开始`); go(`#/run/${id}`); },
+  pickRunNode: (el) => { S.runNode = el.dataset.id; render(); },
+  runTab: (el) => { S.runTab = el.dataset.t; render(); },
+  approve: (el) => { const r = runOf(el.dataset.run); const n = findNode(el.dataset.node); r.nodes[n.id].st = "ok"; r.events.push(`${clock()} 已通过：${n.name}`); advance(r); toast(`已通过：${n.name}`); render(); },
+  rejectDlg: (el) => { const n = findNode(el.dataset.node); modal(`<div class="h2">打回「${esc(n.name)}」</div><div class="field"><label>退回到</label><select class="input" id="rjTo">${n.rej.map((id) => `<option value="${id}">${esc(findNode(id)?.name || id)}</option>`).join("")}</select></div><div class="field"><label>意见（必填）</label><textarea class="input" id="rjFb" placeholder="哪里要改"></textarea></div><div class="hint">被退回的节点带着意见重做；它和本节点之间的节点会重置。</div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-act="close">取消</button><button class="btn danger" data-act="rejectDo" data-run="${el.dataset.run}" data-node="${n.id}">确认打回</button></div>`); },
+  rejectDo: (el) => { const fb = $("#rjFb").value.trim(); if (!fb) { $("#rjFb").classList.add("err"); return; } const r = runOf(el.dataset.run); const to = $("#rjTo").value; const from = el.dataset.node; r.nodes[from].st = from === to ? "q" : "none"; r.nodes[to].st = "q"; r.nodes[to].rejects += 1; r.nodes[to].feedback = fb; r.events.push(`${clock()} 「${findNode(from).name}」被你打回到「${findNode(to).name}」：${fb}`); advance(r); closeModal(); toast("已打回"); render(); },
+  simDone: (el) => { const r = runOf(el.dataset.run); const n = findNode(el.dataset.node); r.nodes[n.id].st = n.approval ? "me" : "ok"; r.nodes[n.id].feedback = ""; r.tokens += 23; r.events.push(`${clock()} 「${n.name}」${n.approval ? "已完成，等你确认" : "完成"}`); advance(r); render(); },
+  newSession: (el) => { const ws = el.dataset.ws ?? findNode(el.dataset.node)?.dir; const nm = (ws ? ws.split("/").pop() : "总控") + "-" + (SESSIONS.filter((s) => s.ws === ws).length + 1); const id = "s" + Date.now(); SESSIONS.push({ id, name: nm, ws: ws || "", engine: "claude · Sonnet 5.5", ok: true }); if (el.dataset.run) { const r = runOf(el.dataset.run); r.assign[el.dataset.node] = id; advance(r); } toast(`已在 ${ws || "工程根目录"}/ 新建会话 ${nm}（带节点职责和规则）`); render(); },
+  pause: (el) => { const r = runOf(el.dataset.run); r.status = "paused"; r.events.push(`${clock()} 运行已暂停，停下了正在执行的回合`); toast("已暂停"); render(); },
+  resume: (el) => { const r = runOf(el.dataset.run); r.status = "running"; r.events.push(`${clock()} 运行继续`); advance(r); toast("已继续"); render(); },
+  abortDlg: (el) => modal(`<div class="h2">中止运行 ${el.dataset.run}？</div><div class="muted">已完成的节点保留，进行中的节点会停下。中止后不能恢复。</div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-act="close">取消</button><button class="btn danger" data-act="abortConfirm" data-run="${el.dataset.run}">中止</button></div>`),
+  abortConfirm: (el) => modal(`<div class="h2">确定中止运行 ${el.dataset.run}？</div><div class="banner err">这是第二次确认。中止后不能恢复。</div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-act="close">先不中止</button><button class="btn danger" data-act="abortDo" data-run="${el.dataset.run}">确定中止</button></div>`),
+  abortDo: (el) => { const r = runOf(el.dataset.run); r.status = "aborted"; r.events.push(`${clock()} 运行已中止`); closeModal(); toast("已中止"); render(); },
+  answerAsk: (el) => { INBOX_ASK = INBOX_ASK.filter((q) => q.id !== el.dataset.id); toast("已把回答转给 接口-1"); render(); },
+  removeProject: () => { const busy = RUNS.some((r) => ["running", "paused", "needs_human"].includes(r.status)); modal(`<div class="h2">移除工程 ${esc(S.project.name)}？</div><div class="muted">只解除插件登记和规则段的维护；目录、文件、流程副本、规则文件内容都保留。</div>${busy ? '<div class="banner warn" style="margin-top:10px">还有进行中的运行，不能移除。</div>' : ""}<label class="chk" style="margin-top:10px"><input type="checkbox"/><span class="grow">同时归档这些 Paseo 工作区</span></label><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-act="close">取消</button><button class="btn danger" ${busy ? "disabled" : ""} data-act="close">移除</button></div>`); },
+  ackScope: (el) => { INBOX_SCOPE = INBOX_SCOPE.filter((v) => v.id !== el.dataset.id); toast("已知晓"); render(); },
+  ackChange: (el) => { INBOX_CHANGES = INBOX_CHANGES.filter((c) => c.id !== el.dataset.id); toast(el.dataset.ok ? "已改这次运行的快照" : "不改"); render(); },
+  pickWs: (el) => { S.wsSel = el.dataset.d; render(); },
+  rebuildWs: (el) => { S.wsArchived.delete(el.dataset.d); toast(`已重建工作区 ${el.dataset.d}/`); render(); },
+  repair: () => { $("#consistency").outerHTML = '<div class="banner ok">✓ 已重写 design/CLAUDE.md 的插件维护段。</div>'; },
+  check: () => toast("一致性检查：目录 8/8、规则文件 7/8、Paseo 工作区 7/8（Android 已归档）"),
+  addNodeDlg: () => { const active = RUNS.some((r) => ["running", "paused", "needs_human"].includes(r.status)); const opts = SW_NODES.filter((n) => n.opt && !S.project.selected.includes(n.id) && !S.wsAdded.find((x) => x.id === n.id)); modal(`<div class="h2">添加节点</div><div class="muted">从工程流程的可选端里选；要加流程里没有的节点，在总控会话里改本工程的流程。</div>${active ? '<div class="banner warn" style="margin-top:10px">有进行中的运行时不能增删节点。</div>' : ""}${opts.map((n) => `<label class="chk"><input type="checkbox" name="addn" value="${n.id}"/><span class="grow"><b>${n.name}</b> <span class="mono dim">${n.dir}/</span></span></label>`).join("") || '<div class="dim">可选端都已添加。</div>'}<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-act="close">取消</button><button class="btn primary" ${active ? "disabled" : ""} data-act="addNodeDo">添加</button></div>`); },
+  addNodeDo: () => { document.querySelectorAll('input[name="addn"]:checked').forEach((i) => S.wsAdded.push(SW_NODES.find((n) => n.id === i.value))); closeModal(); toast("已新建目录、规则文件和工作区"); render(); },
+  removeNode: (el) => { if (RUNS.some((r) => ["running", "paused", "needs_human"].includes(r.status))) { toast("有进行中的运行时不能移除节点"); return; } toast(`已解除 ${el.dataset.d}/ 的工作区，目录和文件保留`); },
+  finishRuns: () => { RUNS.forEach((r) => { if (["running", "paused", "needs_human"].includes(r.status)) r.status = "completed"; }); render(); },
+  doUpgrade: () => { S.upgraded = true; toast("已升级到 v1.1.0：新建了 test-perf/ 工作区"); go("#/workspaces"); },
+  convStep: (el) => { S.convStep += Number(el.dataset.d); render(); },
+  convDone: () => { PROJECTS.jinyun.legacy = false; PROJECTS.jinyun.sop = "sw"; PROJECTS.jinyun.selected = ["ios", "android"]; toast("已转为 SOP 工程"); S.convStep = 1; render(); },
+  wizSop: (el) => { S.wizSop = el.dataset.k; S.wizName = SOPS[el.dataset.k].cat === "软件开发" ? "my-app" : "我的工程"; render(); },
+  wizOpt: (el) => { S.wizOpt[el.dataset.id] = el.checked; render(); },
+  wizStep: (el) => { S.step += Number(el.dataset.d); S.gen = 0; render(); },
+  gen: () => { S.gen = 1; render(); const t = setInterval(() => { S.gen++; render(); if (S.gen >= 6) clearInterval(t); }, 420); },
+  teamPick: (el) => { S.teamSel = el.dataset.id; S.teamTab = "身份"; render(); },
+  teamTab: (el) => { S.teamTab = el.dataset.t; render(); },
+  teamClose: () => { S.teamSel = null; render(); },
+  archiveSession: (el) => modal(`<div class="h2">归档这个会话？</div><div class="muted">归档后它不再执行节点；正在做的节点会转"需人工介入"，在运行的会话里处理。</div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-act="close">取消</button><button class="btn danger" data-act="archiveDo" data-id="${el.dataset.id}">归档</button></div>`),
+  archiveDo: (el) => { SESSIONS = SESSIONS.filter((s) => s.id !== el.dataset.id); S.teamSel = null; closeModal(); toast("已归档"); render(); },
+  skillPick: (el) => { S.skillSel = el.dataset.n; render(); },
+  skillClose: () => { S.skillSel = null; render(); },
+  skillToggle: (el, e) => { e.stopPropagation(); const k = SKILLS.find((x) => x.name === el.dataset.n); k.on = !k.on; render(); },
+  setTab: (el) => { go(`#/settings/${el.dataset.t}`); },
+  flip: (el) => el.classList.toggle("on"),
+  testConn: () => { S.testState = "testing"; render(); setTimeout(() => { S.testState = "ok"; render(); }, 700); },
+  testFail: () => { S.testState = "fail"; render(); },
+  tokenDlg: () => modal(`<div class="h2">${S.token ? "更换" : "填写"}管理员令牌</div><div class="field"><label>新令牌</label><input class="input mono" placeholder="mk_…"/></div><div class="banner info">服务端也要改：把 <span class="mono">MARKET_ADMIN_TOKEN</span> 改成新令牌并重启服务，再在这里保存。旧令牌随即失效。</div><div class="hint">本机账号多人共用，同账号下的其它会话也可能读到插件数据目录；只有需要发布的人才填。</div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-act="close">取消</button><button class="btn primary" data-act="tokenSave">保存</button></div>`),
+  tokenSave: () => { S.token = true; closeModal(); toast("令牌已保存（只显示后 4 位）"); render(); },
+  tokenClear: () => { S.token = false; toast("令牌已清除：不能发布和下架，浏览和下载不受影响"); render(); },
+  dstep: (el) => { S.dstep = Math.max(1, Math.min(6, Number(el.dataset.n))); render(); },
+  dmark: () => { S.done.add(S.dstep); if (S.dstep < 6) S.dstep++; else toast("部署完成"); render(); },
+  method: (el) => { S.method = el.dataset.k; render(); },
+  genToken: () => { S.tokenShown = true; render(); },
+  testConnDeploy: () => { S.deployTested = true; render(); },
+  verInstall: (el) => { S.verInstall = el.dataset.k; render(); },
+  updateDlg: () => modal(`<div class="h2">更新到 v0.2.0？</div><ul class="muted"><li>插件重启约 1–2 分钟，期间不派发、不监控运行</li><li>已打开的会话在下次空闲时重开</li><li>工程配置、成员绑定、运行状态和事件都保留</li></ul><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-act="close">取消</button><button class="btn primary" data-act="updateDo">更新</button></div>`),
+  updateDo: () => { closeModal(); S.updating = true; render(); setTimeout(() => { S.updating = false; toast("已更新到 v0.2.0"); render(); }, 1800); },
+  chip: (el) => { const c = el.dataset.c; const step = CHATS[c].steps[el.dataset.n]; S.chat[c].push(el.dataset.n); if (step.fx) applyHelp(step.fx); render(); const tl = $("#tl"); if (tl) tl.scrollTop = tl.scrollHeight; },
+  chatReset: (el) => { delete S.chat[el.dataset.c]; if (el.dataset.c === "help") { const r = runOf("R-004"); if (r) { r.status = "needs_human"; r.nodes.test.st = "run"; r.nodes.backend.st = "ok"; } } render(); },
+};
+function applyHelp(fx) {
+  const r = runOf("R-004"); if (!r) return;
+  if (fx === "abort") { r.status = "aborted"; r.events.push(`${clock()} 运行已中止（在会话里两次确认）`); return; }
+  r.status = "running"; r.attention = null;
+  if (fx === "reassign") { r.assign.backend = "be-2"; r.nodes.backend = { st: "run", rejects: 1, feedback: "验证码过期未校验" }; r.nodes.test.st = "none"; r.events.push(`${clock()} 「后台开发」交给 后台-2`); }
+  if (fx === "retry") { r.nodes.backend = { st: "run", rejects: 1, feedback: "验证码过期未校验" }; r.nodes.test.st = "none"; r.events.push(`${clock()} 重试：再打回后台开发`); }
+  if (fx === "complete") { r.nodes.test.st = "ok"; r.events.push(`${clock()} 「测试」由你标记完成：P2 以下可上线`); advance(r); }
+}
+function renderNewRun() {
+  const need = { design: "设计-1", ios: "iOS-2", android: "Android-1" };
+  const done = S.nrDone || (S.nrDone = new Set());
+  const missing = Object.keys(need).filter((k) => !done.has(k));
+  const cell = (k) => done.has(k) ? `${need[k]}（刚新建）` : k === "ios" ? '<span class="badge danger">iOS-1 不可执行</span> <button class="btn sm" data-act="nrNew" data-k="ios">在 code/ios/ 新建</button>' : k === "android" ? '<span class="badge warn">工作区已归档</span> <button class="btn sm" data-act="nrNew" data-k="android">重建工作区并新建会话</button>' : '<span class="badge warn">没有会话</span> <button class="btn sm" data-act="nrNew" data-k="design">在 design/ 新建</button>';
+  const rows = [["需求与 PRD", "需求-1（唯一会话）"], ["UI/UX 设计", cell("design")], ["接口约定", "接口-1"], ["后台开发", '<select class="input" style="height:28px"><option>后台-2</option><option>后台-1</option></select>'], ["iOS 开发", cell("ios")], ["Android 开发", cell("android")], ["测试", "测试-1"], ["人工节点", "你（PRD 确认、UI/UX 确认、上线确认）"]];
+  modal(`<div class="h2">新建运行</div><div class="muted" style="margin:4px 0 10px">流程：软件开发（多端） v1.0.0（本工程只绑这一条）· 每个节点都要有执行会话才能启动</div><div class="field"><label>需求标题</label><input class="input" id="nrTitle" value="找回密码"/></div><div class="field"><label>需求说明</label><input class="input" value="手机号验证码找回，60 秒重发"/></div><div class="h3">指派</div><div class="kv">${rows.map(([n, v]) => `<span class="k">${n}</span><span>${v}</span>`).join("")}</div><div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn" data-act="close">取消</button><button class="btn primary" ${missing.length ? "disabled" : ""} data-act="newRunStart">${missing.length ? `启动（还有 ${missing.length} 个节点没有会话）` : "启动"}</button></div>`);
+}
+
+document.addEventListener("click", (e) => {
+  const actEl = e.target.closest("[data-act]");
+  if (actEl && ACT[actEl.dataset.act] && !(actEl.tagName === "INPUT" && actEl.type === "checkbox")) { ACT[actEl.dataset.act](actEl, e); if (actEl.dataset.go) go(actEl.dataset.go); return; }
+  const goEl = e.target.closest("[data-go]");
+  if (goEl) { closeModal(); go(goEl.dataset.go); }
+});
+document.addEventListener("change", (e) => {
+  if (e.target.matches('input[type=checkbox][data-act]')) ACT[e.target.dataset.act](e.target, e);
+  if (e.target.matches("[data-change=project]")) { S.project = PROJECTS[e.target.value]; S.wsSel = "code/backend"; render(); }
+});
+document.addEventListener("input", (e) => {
+  if (e.target.dataset.input === "wizName") { S.wizName = e.target.value; render(); const el = $("#pname"); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+});
+
+/* =====================================================================
+   路由
+   ===================================================================== */
+function render() {
+  const [page, arg] = (location.hash.replace(/^#\/?/, "") || "local").split("/");
+  const fn = P[page] || P.local;
+  const main = $("#main");
+  const sc = main.querySelector(".content")?.scrollTop;
+  main.innerHTML = fn(arg);
+  if (sc && main.querySelector(".content")) main.querySelector(".content").scrollTop = sc;
+  renderSidebar(page);
+  $("#sidebar").style.display = page === "chat" ? "none" : "";
+}
+addEventListener("hashchange", () => { closeModal(); if (!location.hash.startsWith("#/new")) S.gen = 0; render(); });
+$("#protoList").innerHTML = [
+  ["插件页面", [["#/local", "流程管理 · 本地"], ["#/local/novel", "本地 · 未审阅的流程"], ["#/review", "审阅"], ["#/cloud", "流程管理 · 云端"], ["#/runs", "运行列表"], ["#/run/R-003", "运行详情（可推进）"], ["#/run/R-004", "运行详情 · 需人工介入"], ["#/inbox", "待我处理"], ["#/workspaces", "工作区"], ["#/upgrade", "升级工程的流程"], ["#/new", "新建工程向导"], ["#/team", "团队"], ["#/skills", "技能库"], ["#/settings/越界判定", "设置 · 越界判定"], ["#/settings/市场服务器", "设置 · 市场服务器"], ["#/deploy", "部署指引"], ["#/version", "版本与更新"]]],
+  ["Paseo 会话（点回复推进）", [["#/chat/build", "总控：建流程"], ["#/chat/start", "总控：指派与启动"], ["#/chat/node", "节点：任务与汇报"], ["#/chat/scope", "节点：越界提示"], ["#/chat/help", "节点：需人工介入"], ["#/chat/take", "新会话：接手"], ["#/chat/edit", "总控：改本工程的流程"]]],
+  ["旧项目", [["#/workspaces", "切换顶栏工程为 Jinyun-app 后：转为 SOP 工程、编排"]]],
+].map(([lb, list]) => `<div class="lb">${lb}</div>` + list.map(([h, t]) => `<a href="${h}">${t}</a>`).join("")).join("") + `<button class="btn sm" onclick="location.hash='#/local';location.reload()">重置原型数据</button>`;
+render();
+</script>
+</body>
+</html>

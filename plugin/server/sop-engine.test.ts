@@ -6,15 +6,18 @@ import type { Executor, SopRun } from "../shared/sop-run";
 import { parseSopText } from "./sop-file";
 import {
   abortSopRun,
+  applyRuntimeChange,
   approveNode,
   createSopRun,
   intervene,
+  markNeedsHuman,
   pauseSopRun,
   pickStartable,
   rejectNode,
   reportBugs,
   reportNode,
   resumeSopRun,
+  runtimeChangeProblems,
   startNode,
   type NodeReport,
   type SopTransition,
@@ -150,7 +153,7 @@ describe("sending work back", () => {
     run = finish(finish(run, "api"), "design");
     expect(() => rejectNode(run, "design", "api", "接口不对", now())).toThrow(/只能打回到/);
     const back = rejectNode(run, "design", "prd", "补充找回密码", now()).run;
-    expect(statuses(back)).toMatchObject({ prd: "ready", design: "pending", api: "done" });
+    expect(statuses(back)).toMatchObject({ prd: "ready", design: "pending", api: "pending" }); // Y2: every started downstream node redoes
     expect(back.nodes.prd!.feedback).toBe("补充找回密码");
     expect(back.nodes.prd!.rejects).toBe(1);
     expect(startNode(back, "prd", now()).effects).toEqual([{ kind: "dispatch", nodeId: "prd", agentId: "req-1", feedback: "补充找回密码" }]);
@@ -181,13 +184,16 @@ describe("sending work back", () => {
     }
     const stuck = reportNode(run, { ...done(run, "test"), status: "rework", reworkTo: ["backend"], reason: "还是不行" }, everything, now());
     expect(stuck.run.status).toBe("needs_human");
-    expect(stuck.run.attentionNode).toBe("test");
+    expect(stuck.run.attention).toHaveLength(1);
+    expect(stuck.run.attention[0]).toMatchObject({ nodeId: "test", rework: { targets: ["backend"], feedback: "还是不行" } });
+    expect(stuck.run.attention[0]!.reason).toMatch(/已达 5 次/);
     expect(stuck.effects[0]).toMatchObject({ kind: "needs_human", nodeId: "test" });
-    expect(stuck.run.statusReason).toMatch(/已达 5 次/);
+    // The stuck node is locked: its session cannot report until the user decides.
+    expect(() => reportNode(stuck.run, done(stuck.run, "test"), everything, now())).toThrow(/在等用户介入/);
 
     const handed = intervene(stuck.run, { action: "reassign", nodeId: "backend", executor: session("be-2") }, now()).run;
     expect(handed.status).toBe("running");
-    expect(handed.pendingRework).toBeUndefined();
+    expect(handed.attention).toEqual([]);
     expect(handed.assignments.backend).toEqual(session("be-2"));
     expect(statuses(handed)).toMatchObject({ backend: "ready", test: "pending" });
     expect(handed.nodes.backend!.rejects).toBe(1);
@@ -241,5 +247,83 @@ describe("pickStartable", () => {
   it("does not start nodes of paused or stuck runs", () => {
     const paused = pauseSopRun(create().run, now()).run;
     expect(pickStartable([paused])).toEqual([]);
+  });
+});
+
+describe("review-closure-2 fixes", () => {
+  it("X1: an intervention on another node does not clear the stuck one", () => {
+    const withAndroid = createSopRun({ id: "r_x1", title: "x", featureSlug: "x", sop: selectOptionalNodes(parsed.ok ? parsed.sop : SOP, ["ios", "android"]), params: PARAMS, assignments: { ...ASSIGN, android: session("and-1") }, now: now() }).run;
+    const stuck = markNeedsHuman(withAndroid, "prd", "需求-1 会话已归档", now()).run;
+    expect(stuck.status).toBe("needs_human");
+    const skipped = intervene(stuck, { action: "skip", nodeId: "android" }, now()).run;
+    expect(skipped.status).toBe("needs_human");
+    expect(skipped.attention.map((a) => a.nodeId)).toEqual(["prd"]);
+    expect(intervene(skipped, { action: "reassign", nodeId: "prd", executor: session("req-2") }, now()).run.status).toBe("running");
+  });
+
+  it("X2: handing a node that has not been reached yet only changes who will do it", () => {
+    const run = create().run;
+    const t = intervene(run, { action: "reassign", nodeId: "backend", executor: session("be-2") }, now());
+    expect(statuses(t.run).backend).toBe("pending");
+    expect(t.run.assignments.backend).toEqual(session("be-2"));
+    expect(t.effects).toEqual([]);
+    expect(() => intervene(run, { action: "retry", nodeId: "backend" }, now())).toThrow(/还没轮到/);
+  });
+
+  it("X4: while one node waits for a human, other branches keep going", () => {
+    let run = create().run;
+    run = approveNode(finish(run, "prd"), "prd", now()).run;
+    run = startNode(run, "api", now()).run;
+    run = markNeedsHuman(run, "design", "设计会话不可执行", now()).run;
+    expect(run.status).toBe("needs_human");
+    expect(pickStartable([run])).toEqual([]);
+    run = reportNode(run, done(run, "api"), everything, now()).run;
+    expect(statuses(run).api).toBe("done");
+    expect(() => startNode(run, "design", now())).toThrow(/在等你介入/);
+  });
+
+  it("Y2: sending work back resets every started node downstream of the target", () => {
+    let run = create().run;
+    run = approveNode(finish(run, "prd"), "prd", now()).run;
+    run = finish(run, "api");
+    run = finish(run, "design");
+    const back = rejectNode(run, "design", "prd", "补充找回密码", now());
+    expect(statuses(back.run)).toMatchObject({ prd: "ready", design: "pending", api: "pending", backend: "pending" });
+  });
+
+  it("Y2: nodes still running downstream are stopped", () => {
+    let run = create().run;
+    run = approveNode(finish(run, "prd"), "prd", now()).run;
+    run = startNode(run, "api", now()).run;
+    run = finish(run, "design");
+    const back = rejectNode(run, "design", "prd", "改需求", now());
+    expect(back.effects[0]).toEqual({ kind: "stop", agentIds: ["api-1"] });
+    expect(statuses(back.run).api).toBe("pending");
+  });
+
+  it("Y4: run-level attention items are cleared with 「继续」", () => {
+    const stuck = markNeedsHuman(create().run, undefined, "派发失败：daemon 重启中", now()).run;
+    expect(stuck.status).toBe("needs_human");
+    expect(intervene(stuck, { action: "continue" }, now()).run.status).toBe("running");
+    expect(() => intervene(create().run, { action: "continue" }, now())).toThrow(/没有需要/);
+  });
+
+  it("Y8: a gatekeeper cannot pass while P0/P1 bugs it is responsible for are open", () => {
+    let run = atTest();
+    run = reportBugs(run, "test", [{ title: "崩溃", severity: "P0", platform: "ios", status: "open", steps: "", expected: "", actual: "" }], now());
+    expect(() => reportNode(run, done(run, "test"), everything, now())).toThrow(/未关闭的 P0\/P1 bug：BUG-001 崩溃/);
+    run = reportBugs(run, "test", [{ id: "BUG-001", title: "崩溃", severity: "P0", platform: "ios", status: "wontfix", steps: "", expected: "", actual: "" }], now());
+    expect(statuses(reportNode(run, done(run, "test"), everything, now()).run).release).toBe("awaiting_approval");
+  });
+
+  it("X8: a running run may change existing nodes but not add, remove or move them", () => {
+    const run = create().run;
+    const edited = { ...run.sop.snapshot, nodes: run.sop.snapshot.nodes.map((n) => (n.id === "api" ? { ...n, instructions: "加上错误码表" } : n)) };
+    expect(runtimeChangeProblems(run, edited)).toEqual([]);
+    expect(applyRuntimeChange(run, edited, now()).run.sop.snapshot.nodes.find((n) => n.id === "api")!.instructions).toBe("加上错误码表");
+    const added = { ...run.sop.snapshot, nodes: [...run.sop.snapshot.nodes, { ...run.sop.snapshot.nodes[2]!, id: "perf", name: "性能测试", workspace: { path: "test-perf", title: "性能", does: [], doesNot: [], readOnly: [] } }] };
+    expect(runtimeChangeProblems(run, added).join()).toMatch(/不能新增节点「性能测试」/);
+    const moved = { ...run.sop.snapshot, nodes: run.sop.snapshot.nodes.map((n) => (n.id === "api" ? { ...n, workspace: { ...n.workspace!, path: "contract" } } : n)) };
+    expect(() => applyRuntimeChange(run, moved, now())).toThrow(/不能改「接口约定」的工作区目录/);
   });
 });

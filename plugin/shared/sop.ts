@@ -200,6 +200,7 @@ export function validateSop(sop: SopFile): SopIssue[] {
       n.rejectTo.forEach((r, j) => {
         if (!nodes.has(r)) add(`nodes[${i}].rejectTo[${j}]`, `打回目标「${r}」不存在`);
         else if (r !== n.id && !up.get(n.id)?.has(r)) add(`nodes[${i}].rejectTo[${j}]`, `打回目标「${r}」必须是「${n.name}」的上游节点`);
+        else if (!nodes.get(r)!.workspace) add(`nodes[${i}].rejectTo[${j}]`, `打回目标「${nodes.get(r)!.name}」是人工节点，不能被打回（只能打回到 AI 节点）`);
       });
       n.inputs.forEach((ref, j) => {
         const target = ref.startsWith("node:") ? ref.slice(5) : null;

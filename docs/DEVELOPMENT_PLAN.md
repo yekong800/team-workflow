@@ -639,3 +639,14 @@ M1 的「创建团队」按钮因此取消：组建团队就是在团队视图�
   - `pauseSopRun` / `resumeSopRun` / `abortSopRun`：暂停和中止发出停止回合的 effect，继续时把原来在做的节点重新派发。
 - 测试：新增 `server/sop-engine.test.ts` 15 个（用内置「软件开发（多端）」只选 iOS 走完整流程）；全部 231 个通过，typecheck、DOM 审计通过。
 - 还没接入：运行的存储与事件日志、服务层调度（`pickStartable` → `startNode` → 派发）、任务提示与工具（`workflow_report` 的 `nodeId` / `checklist`、`workflow_report_bugs`、`sop_intervene`）。不需要重载插件。
+
+### 2026-12-28 · 第二轮闭环复查修复（`review-closure-2.md`）
+
+- 用户定 X4（只锁出问题的节点）、X6（启动前全部指派）、X8（运行中只改已有节点）、X9（升级时处理本地改动）、Y2（打回重置所有已开始的下游）、Y5（先来先做）按建议；其余 20 项按建议修改。
+- `shared/sop-run.ts`：`statusReason` / `attentionNode` / `pendingRework` 换成 `attention: Attention[]`（每项可带 `nodeId` 和被拦下的 `rework`）。
+- `server/sop-engine.ts`：
+  - 被锁节点不能开始、不能汇报，其它节点照常（`lockedNodes`、`withAttention`）；`intervene` 只解除相关事项，新增 `continue`；对 pending 节点「交给」只改执行者、「重试」拒绝。
+  - `sendBack` 重置所有已开始的下游并对仍在执行的发 `stop`；把关节点有未关闭 P0/P1 时 `reportProblems` 拒绝。
+  - 新增 `runtimeChangeProblems` / `applyRuntimeChange`。
+- `shared/sop.ts`：打回目标不能是人工节点。内置 SOP「上线确认」加 `rejectTo`。
+- 测试：新增 8 个（X1、X2、X4、Y2×2、Y4、Y8、X8），更新 3 个；全部 239 个通过，typecheck、DOM 审计通过。仍未接入插件入口，不需要重载。

@@ -216,4 +216,5 @@ nodes:
     inputs: ["node:test"]
     dependsOn: [test]
     approval: human
+    rejectTo: [test, backend, ios, android, harmony, admin-web]
 maxRejects: 5
