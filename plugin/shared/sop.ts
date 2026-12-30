@@ -280,3 +280,19 @@ export function selectOptionalNodes(sop: SopFile, selected: Iterable<string>): S
 export function sopJsonSchema(): unknown {
   return z.toJSONSchema(SopFileSchema, { io: "input" });
 }
+
+/**
+ * A project's binding to its one SOP (PRD 4.11, F-WS-13), stored in project.json. The full SOP copy lives in
+ * `.team-workflow/sops/<file>`; `selected` lists the optional nodes the project uses.
+ */
+export const SopBindingSchema = z.object({
+  file: z.string().min(1),
+  id: z.string().min(1),
+  version: z.string().min(1),
+  selected: z.array(z.string()).default([]),
+  /** Library version the copy started from; a different hash means the copy was edited locally (X9). */
+  basedOn: z.object({ id: z.string(), version: z.string(), hash: z.string() }).optional(),
+  /** node id → its directory (relative to the project root) and Paseo workspace. */
+  workspaces: z.record(z.string(), z.object({ dir: z.string(), workspaceId: z.string().nullable().default(null) })).default({}),
+});
+export type SopBinding = z.infer<typeof SopBindingSchema>;

@@ -1,6 +1,6 @@
 import type { ReportedBug } from "../shared/model";
 import { upstreamMap, type SopFile, type SopNode } from "../shared/sop";
-import type { Attention, ChecklistAnswer, Executor, SopEvent, SopNodeState, SopRun } from "../shared/sop-run";
+import type { Attention, ChecklistAnswer, Executor, SopEvent, SopNodeState, SopQuestion, SopRun } from "../shared/sop-run";
 import { mergeBugs } from "./engine";
 
 // SOP run state machine (CR-004 ①b). Pure: every transition returns the next run plus effects for the
@@ -18,7 +18,13 @@ export type SopEffect =
   | { kind: "needs_human"; nodeId?: string; reason: string }
   | { kind: "completed" }
   /** Stop the executing sessions' current turns (pause / abort). */
-  | { kind: "stop"; agentIds: string[] };
+  | { kind: "stop"; agentIds: string[] }
+  /** Remind a session that its turn ended without a report. */
+  | { kind: "nudge"; nodeId: string; agentId: string }
+  /** A node session asked something; show it to the user (总控会话 + 待我处理). */
+  | { kind: "question"; questionId: string }
+  /** Deliver the user's answer to the session that asked. */
+  | { kind: "answer"; questionId: string; agentId: string };
 
 export interface SopTransition {
   run: SopRun;
@@ -45,6 +51,7 @@ export interface CreateSopRunInput {
   params: Record<string, string>;
   assignments: Record<string, Executor>;
   now: string;
+  startedBy?: string;
 }
 
 /** Problems that stop a run from starting: missing parameters or executors. Empty = can start. */
@@ -64,7 +71,7 @@ export function createSopRun(input: CreateSopRunInput): SopTransition {
   const problems = startProblems(input.sop, input.params, input.assignments);
   if (problems.length) fail(`无法启动：${problems.join("；")}`);
   const nodes: Record<string, SopNodeState> = {};
-  for (const n of input.sop.nodes) nodes[n.id] = { status: "pending", attempts: 0, rejects: 0, artifacts: [], checklist: [] };
+  for (const n of input.sop.nodes) nodes[n.id] = { status: "pending", attempts: 0, rejects: 0, artifacts: [], checklist: [], nudges: 0 };
   const run: SopRun = {
     id: input.id,
     mode: "sop",
@@ -75,6 +82,8 @@ export function createSopRun(input: CreateSopRunInput): SopTransition {
     assignments: input.assignments,
     status: "running",
     attention: [],
+    questions: [],
+    ...(input.startedBy ? { startedBy: input.startedBy } : {}),
     nodes,
     bugs: [],
     bugSeq: 0,
@@ -134,7 +143,7 @@ export function startNode(run: SopRun, nodeId: string, now: string): SopTransiti
   const executor = run.assignments[nodeId];
   if (executor?.type !== "session") fail(`节点「${node.name}」没有执行会话`);
   const { agentId, title } = executor as Extract<Executor, { type: "session" }>;
-  const next = setNode(run, nodeId, { status: "running", attempts: state!.attempts + 1, startedAt: now, endedAt: undefined });
+  const next = setNode(run, nodeId, { status: "running", attempts: state!.attempts + 1, nudges: 0, startedAt: now, endedAt: undefined });
   return {
     run: touch(next, now),
     effects: [{ kind: "dispatch", nodeId, agentId, ...(state!.feedback ? { feedback: state!.feedback } : {}) }],
@@ -427,6 +436,62 @@ export function applyRuntimeChange(run: SopRun, next: SopFile, now: string): Sop
   if (problems.length) fail(problems.join("；"));
   const changed = touch({ ...run, sop: { ...run.sop, snapshot: next } }, now);
   return advance(changed, now, [], [ev(changed, now, "info", "run.sop_changed", "已按你的确认修改这次运行的流程")]);
+}
+
+// ---------------------------------------------------------------------------
+// Session signals: turn ended, blocked, questions (F-CHAT-13, review-closure-2 Y3, Z3)
+// ---------------------------------------------------------------------------
+
+/** The running node a session is working on in this run, if any. */
+export function runningNodeOf(run: SopRun, agentId: string): SopNode | null {
+  for (const n of run.sop.snapshot.nodes) {
+    const a = run.assignments[n.id];
+    if (run.nodes[n.id]?.status === "running" && a?.type === "session" && a.agentId === agentId) return n;
+  }
+  return null;
+}
+
+/**
+ * A session's turn ended while its node is still running and unreported: remind once, the second time open an
+ * attention item (review-closure-2 Z3). Locked nodes and other states are left alone.
+ */
+export function turnEnded(run: SopRun, agentId: string, now: string): SopTransition | null {
+  if (run.status !== "running" && run.status !== "needs_human") return null;
+  const node = runningNodeOf(run, agentId);
+  if (!node || lockedNodes(run).has(node.id)) return null;
+  const nudges = run.nodes[node.id]!.nudges + 1;
+  const next = setNode(run, node.id, { nudges });
+  if (nudges === 1)
+    return { run: touch(next, now), effects: [{ kind: "nudge", nodeId: node.id, agentId }], events: [ev(next, now, "warn", "node.nudged", `「${node.name}」回合结束但没有汇报，已提醒`, node.id)] };
+  return markNeedsHuman(next, node.id, `「${node.name}」的会话连续 ${nudges} 次回合结束都没有汇报`, now);
+}
+
+/** workflow_block: the session cannot go on; the node waits for the user. */
+export function blockNode(run: SopRun, nodeId: string, agentId: string, reason: string, now: string): SopTransition {
+  const node = nodeOf(run, nodeId);
+  const a = run.assignments[nodeId];
+  if (run.nodes[nodeId]?.status !== "running" || a?.type !== "session" || a.agentId !== agentId) fail(`节点「${node.name}」不是这个会话正在做的`);
+  if (!reason.trim()) fail("请写明卡在哪里");
+  return markNeedsHuman(run, nodeId, `「${node.name}」做不下去：${reason}`, now);
+}
+
+/** workflow_ask: the question goes to the user; the session keeps working. */
+export function askQuestion(run: SopRun, nodeId: string, agentId: string, text: string, now: string): SopTransition {
+  const node = nodeOf(run, nodeId);
+  const a = run.assignments[nodeId];
+  if (run.nodes[nodeId]?.status !== "running" || a?.type !== "session" || a.agentId !== agentId) fail(`节点「${node.name}」不是这个会话正在做的`);
+  if (!text.trim()) fail("问题不能为空");
+  const q: SopQuestion = { id: `Q-${String(run.questions.length + 1).padStart(3, "0")}`, nodeId, agentId, text: text.trim(), at: now };
+  const next = touch({ ...run, questions: [...run.questions, q] }, now);
+  return { run: next, effects: [{ kind: "question", questionId: q.id }], events: [ev(next, now, "info", "node.question", `「${node.name}」提问 ${q.id}：${q.text}`, nodeId)] };
+}
+
+export function answerQuestion(run: SopRun, questionId: string, answer: string, now: string): SopTransition {
+  const q = run.questions.find((x) => x.id === questionId) ?? fail(`没有问题 ${questionId}`);
+  if (q.answer !== undefined) fail(`问题 ${questionId} 已经回答过了`);
+  if (!answer.trim()) fail("回答不能为空");
+  const next = touch({ ...run, questions: run.questions.map((x) => (x.id === questionId ? { ...x, answer: answer.trim(), answeredAt: now } : x)) }, now);
+  return { run: next, effects: [{ kind: "answer", questionId, agentId: q.agentId }], events: [ev(next, now, "info", "node.answered", `已回答 ${questionId}`, q.nodeId)] };
 }
 
 export function pauseSopRun(run: SopRun, now: string): SopTransition {

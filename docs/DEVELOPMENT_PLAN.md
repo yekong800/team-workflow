@@ -601,7 +601,7 @@ M1 的「创建团队」按钮因此取消：组建团队就是在团队视图�
 | 步骤 | 内容 | 状态 |
 | --- | --- | --- |
 | ①a | SOP 数据模型、YAML / JSON 解析与保存、结构校验、可选端、内置「软件开发（多端）」、JSON Schema | ✅ 本次完成 |
-| ①b | 运行引擎：SOP 快照、按依赖派发节点、人工节点、打回（含 AI 节点 `rework`）、排队、汇报校验（`nodeId`、产出存在且在工作区内、检查清单） | 状态机 ✅（2026-12-26）；存储、调度和派发接入待做 |
+| ①b | 运行引擎：SOP 快照、按依赖派发节点、人工节点、打回（含 AI 节点 `rework`）、排队、汇报校验（`nodeId`、产出存在且在工作区内、检查清单） | 状态机 ✅；存储、调度、会话工具、插件接入 ✅（2026-12-30）；真实会话实测待用户同意（消耗额度） |
 | ② | 新建工程：向导、目录与规则文件（`CLAUDE.md` / `AGENTS.md` 插件维护段）、范围守卫 skill、Paseo 工作区（`workspaces.create`）、越界判定（`workflow_check_scope` + 判定智能体、事后补判、写入拦截、越界记录） | 待做；先在隔离 daemon 实测 `tech-sop-evaluation.md` 7.3 的 6 项 |
 | ③ | 在 AI 会话里建 / 改 SOP 并按节点执行：`/wf plan`、`/wf join`、`/wf take`，`sop_list` / `sop_propose` / `sop_start` / `sop_take_over`，确认门槛，会话内卡片 | 待做 |
 | ④ | 流程管理（本地）：列表、详情、节点图（只看）、目录结构、导入 / 导出、审阅、停用 / 删除；侧栏改版（去掉系统 / Bug / 运行监控，Bug 与运行监控并入「运行」） | 待做 |
@@ -650,3 +650,18 @@ M1 的「创建团队」按钮因此取消：组建团队就是在团队视图�
   - 新增 `runtimeChangeProblems` / `applyRuntimeChange`。
 - `shared/sop.ts`：打回目标不能是人工节点。内置 SOP「上线确认」加 `rejectTo`。
 - 测试：新增 8 个（X1、X2、X4、Y2×2、Y4、Y8、X8），更新 3 个；全部 239 个通过，typecheck、DOM 审计通过。仍未接入插件入口，不需要重载。
+
+### 2026-12-30 · ①b 运行引擎接入插件
+
+- 数据：`shared/sop.ts` 新增 `SopBindingSchema`（工程绑定的流程副本文件、版本、所选可选端、基线、节点目录与工作区），`ProjectConfig.sop` 可选字段；`SopRun` 新增 `questions`、`startedBy`，节点状态新增 `nudges`。
+- 引擎：`turnEnded`（回合结束没汇报：提醒一次，第二次转需人工介入）、`blockNode`、`askQuestion` / `answerQuestion`、`runningNodeOf`；新 effect `nudge` / `question` / `answer`。
+- 存储：`ProjectStore` 新增 `listSopRuns` / `readSopRun` / `writeSopRun` / `readSopCopy`，运行放 `.team-workflow/sop-runs/`（加入 .gitignore），事件仍写 `events/`（`stageId` = 节点 id）。
+- `shared/sop-replies.ts`：回复句式识别（确认 / 通过 / 打回 / 重试 / 交给 / 标记完成 / 跳过 / 继续 / 中止运行 → 确定），疑问句不算决定。
+- `server/sop-prompts.ts`：任务、提醒、等确认、需要介入、完成、提问、回答的文案。
+- `server/sop-service.ts`：按工程串行；`placeOf`（会话属于哪个工程、哪个节点工作区）、`loadSop`、`startRun`（每个 AI 节点的会话必须在自己的工作区里且未归档）、`schedule`（每次状态变化后都跑）、`report`（真实文件检查，`bugs.md` 由插件生成）、`reportBugs`、`ask` / `answer`、`block`、`decide` / `intervene` / `control`（核对调用会话里用户的原话）、`turnEnded`、`recover`（执行会话不在了 → 需人工介入）、`context`。
+- `server/sop-port.ts`：Paseo 实现（send steer、refresh、reload、timeline 取用户消息、agents.list）。
+- `server/sop-tools.ts`：`workflow_get_context` / `workflow_report` / `workflow_report_bugs` / `workflow_ask` / `workflow_block` / `sop_list_sessions` / `sop_start` / `sop_decide` / `sop_intervene` / `sop_answer`。
+- `index.server.ts`：非团队成员的会话若在 SOP 工程目录里就注入上述工具（排除 `team-workflow/role=scope-judge`）；回合结束（非取消）调用 `turnEnded`；首次拿到 Paseo 连接时 `recover`。
+- 测试：新增 `shared/sop-replies.test.ts` 5 个、`server/sop-service.test.ts` 10 个（临时目录 + 假会话端口：端到端跑完内置流程、打回、提醒转人工、交给须对上原话、两次确认中止、提问回答、同工作区排队、重启恢复）、引擎 2 个；全部 256 个通过；typecheck、DOM 审计、服务端打包通过。
+- 隔离 daemon（Buddy 0.22.1-buddy.1，`--home /tmp/tw-sop-home`，127.0.0.1:6798）：插件从工作副本安装后正常运行，52 个 RPC 注册，无插件报错；用 SDK 无提示建会话的脚本连不上 daemon（未查明，已按 PID 停掉），测试 daemon 已停止。下一步需要真实会话（会消耗额度）验证：工具注入、任务派发、`timeline.refetch` 取用户消息（插件 `send` 的消息是否也算 user_message）、技术评估 7.3 的 6 项。
+- 未重载共用 daemon；未提交。

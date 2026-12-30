@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SopBindingSchema } from "./sop";
 
 // ---------------------------------------------------------------------------
 // Enumerations
@@ -113,6 +114,8 @@ export const ProjectConfigSchema = z.object({
   pipeline: PipelineDefSchema,
   /** Node positions on the orchestration canvas, by role key (M3). */
   layout: z.record(z.string(), z.object({ x: z.number(), y: z.number() })).default({}),
+  /** Set for SOP projects (CR-004); absent for v0.1 projects run by a lead. */
+  sop: SopBindingSchema.optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

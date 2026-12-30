@@ -44,6 +44,8 @@ export const SopNodeStateSchema = z.object({
   feedback: z.string().optional(),
   /** Completed by the user instead of the executor (F-CHAT-13 「标记完成」). */
   manual: z.boolean().optional(),
+  /** Turns that ended without a report since the last dispatch (one reminder, then needs a human). */
+  nudges: z.number().int().nonnegative().default(0),
 });
 export type SopNodeState = z.infer<typeof SopNodeStateSchema>;
 
@@ -57,6 +59,17 @@ export const AttentionSchema = z.object({
   at: z.string(),
 });
 export type Attention = z.infer<typeof AttentionSchema>;
+
+export const SopQuestionSchema = z.object({
+  id: z.string(),
+  nodeId: z.string(),
+  agentId: z.string(),
+  text: z.string(),
+  at: z.string(),
+  answer: z.string().optional(),
+  answeredAt: z.string().optional(),
+});
+export type SopQuestion = z.infer<typeof SopQuestionSchema>;
 
 export const SopRunStatusSchema = z.enum(["running", "paused", "needs_human", "completed", "aborted"]);
 export type SopRunStatus = z.infer<typeof SopRunStatusSchema>;
@@ -77,6 +90,10 @@ export const SopRunSchema = z.object({
    * (review-closure-2 X4). Each item is cleared by an intervention on that node, or 「继续」 for run-level items.
    */
   attention: z.array(AttentionSchema).default([]),
+  /** Questions from node sessions (workflow_ask), answered by the user (review-closure-2 Y3). */
+  questions: z.array(SopQuestionSchema).default([]),
+  /** The session that started the run (usually the project root session); fallback for cards. */
+  startedBy: z.string().optional(),
   nodes: z.record(z.string(), SopNodeStateSchema),
   bugs: z.array(BugSchema).default([]),
   bugSeq: z.number().int().nonnegative().default(0),

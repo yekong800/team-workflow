@@ -6,7 +6,10 @@ import type { Executor, SopRun } from "../shared/sop-run";
 import { parseSopText } from "./sop-file";
 import {
   abortSopRun,
+  answerQuestion,
   applyRuntimeChange,
+  askQuestion,
+  blockNode,
   approveNode,
   createSopRun,
   intervene,
@@ -19,6 +22,7 @@ import {
   resumeSopRun,
   runtimeChangeProblems,
   startNode,
+  turnEnded,
   type NodeReport,
   type SopTransition,
 } from "./sop-engine";
@@ -325,5 +329,33 @@ describe("review-closure-2 fixes", () => {
     expect(runtimeChangeProblems(run, added).join()).toMatch(/不能新增节点「性能测试」/);
     const moved = { ...run.sop.snapshot, nodes: run.sop.snapshot.nodes.map((n) => (n.id === "api" ? { ...n, workspace: { ...n.workspace!, path: "contract" } } : n)) };
     expect(() => applyRuntimeChange(run, moved, now())).toThrow(/不能改「接口约定」的工作区目录/);
+  });
+});
+
+describe("session signals", () => {
+  it("reminds once when a turn ends without a report, then needs a human", () => {
+    const run = startNode(create().run, "prd", now()).run;
+    const first = turnEnded(run, "req-1", now())!;
+    expect(first.effects).toEqual([{ kind: "nudge", nodeId: "prd", agentId: "req-1" }]);
+    const second = turnEnded(first.run, "req-1", now())!;
+    expect(second.run.status).toBe("needs_human");
+    expect(second.run.attention[0]).toMatchObject({ nodeId: "prd" });
+    // Locked now: further turns do nothing; a reassign clears it and the counter restarts on dispatch.
+    expect(turnEnded(second.run, "req-1", now())).toBeNull();
+    const handed = intervene(second.run, { action: "reassign", nodeId: "prd", executor: session("req-2") }, now()).run;
+    expect(startNode(handed, "prd", now()).run.nodes.prd!.nudges).toBe(0);
+    expect(turnEnded(create().run, "req-1", now())).toBeNull();
+  });
+
+  it("blocks a node and asks questions only from the session working on it", () => {
+    const run = startNode(create().run, "prd", now()).run;
+    expect(() => blockNode(run, "prd", "be-1", "x", now())).toThrow(/不是这个会话正在做的/);
+    expect(blockNode(run, "prd", "req-1", "没有需求原文", now()).run.attention[0]!.reason).toMatch(/做不下去：没有需求原文/);
+    const asked = askQuestion(run, "prd", "req-1", "要支持邮箱登录吗？", now());
+    expect(asked.run.questions[0]).toMatchObject({ id: "Q-001", nodeId: "prd", agentId: "req-1" });
+    expect(asked.run.status).toBe("running");
+    const answered = answerQuestion(asked.run, "Q-001", "不要", now());
+    expect(answered.effects).toEqual([{ kind: "answer", questionId: "Q-001", agentId: "req-1" }]);
+    expect(() => answerQuestion(answered.run, "Q-001", "再答", now())).toThrow(/已经回答过了/);
   });
 });

@@ -15,6 +15,7 @@ import {
   WorkflowEventSchema,
 } from "../shared/model";
 import { TemplateSchema, type Template } from "../shared/templates";
+import { SopRunSchema, type SopRun } from "../shared/sop-run";
 
 export const STATE_DIR = ".team-workflow";
 
@@ -121,7 +122,7 @@ export class ProjectStore {
     await mkdir(path.join(this.dir, "events"), { recursive: true });
     const ignore = path.join(this.dir, ".gitignore");
     if (gitignoreRuntimeState && !(await exists(ignore))) {
-      await writeFile(ignore, "runs/\nevents/\n", "utf8");
+      await writeFile(ignore, "runs/\nevents/\nsop-runs/\n", "utf8");
     }
   }
 
@@ -217,6 +218,49 @@ export class ProjectStore {
 
   async writeRun(run: Run): Promise<void> {
     await writeJsonAtomic(this.runFile(run.id), RunSchema.parse(run));
+  }
+
+  // ---- SOP runs (CR-004): .team-workflow/sop-runs/, kept apart from v0.1 runs; events share events/ ----
+
+  private sopRunFile(runId: string): string {
+    return path.join(this.dir, "sop-runs", `${safeName(runId)}.json`);
+  }
+
+  async listSopRuns(): Promise<SopRun[]> {
+    const dir = path.join(this.dir, "sop-runs");
+    let files: string[];
+    try {
+      files = await readdir(dir);
+    } catch {
+      return [];
+    }
+    const runs: SopRun[] = [];
+    for (const file of files) {
+      if (!file.endsWith(".json")) continue;
+      try {
+        const parsed = SopRunSchema.safeParse(await readJson(path.join(dir, file)));
+        if (parsed.success) runs.push(parsed.data);
+        else console.error(`[team-workflow] skipping invalid SOP run file ${file}: ${parsed.error.message}`);
+      } catch (error) {
+        console.error(`[team-workflow] skipping unreadable SOP run file ${file}: ${(error as Error).message}`);
+      }
+    }
+    return runs.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+  }
+
+  async readSopRun(runId: string): Promise<SopRun | null> {
+    const raw = await readJson(this.sopRunFile(runId));
+    return raw === null ? null : SopRunSchema.parse(raw);
+  }
+
+  async writeSopRun(run: SopRun): Promise<void> {
+    await writeJsonAtomic(this.sopRunFile(run.id), SopRunSchema.parse(run));
+  }
+
+  /** The project's SOP copy (`.team-workflow/sops/<file>`), as text. */
+  async readSopCopy(file: string): Promise<string> {
+    if (file.includes("/") || file.includes("\\") || file.startsWith(".")) throw new Error(`流程副本文件名不合法：${file}`);
+    return readFile(path.join(this.dir, "sops", file), "utf8");
   }
 
   async deleteRun(runId: string): Promise<void> {

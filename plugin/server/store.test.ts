@@ -37,7 +37,7 @@ describe("ProjectStore", () => {
     const loaded = await store.readProject();
     expect(loaded?.id).toBe("prj_store");
     expect(Object.keys(loaded!.roles).sort()).toEqual(["android", "backend", "design", "ios", "lead", "pm", "qa"]);
-    expect(await readFile(path.join(root, ".team-workflow", ".gitignore"), "utf8")).toBe("runs/\nevents/\n");
+    expect(await readFile(path.join(root, ".team-workflow", ".gitignore"), "utf8")).toBe("runs/\nevents/\nsop-runs/\n");
   });
 
   it("stores runs and lists them newest first, skipping invalid files", async () => {
