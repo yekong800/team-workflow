@@ -154,6 +154,7 @@ export class SopService {
     const run = await this.enqueue(projectId, async () => {
       const { project, store } = await this.requireProject(projectId);
       const sop = await this.loadSop(store, project);
+      input = { ...input, params: normalizeParams(sop, input.params) };
       const problems = await this.assignmentProblems(project, sop, input.assignments);
       if (problems.length) throw new Error(`无法启动：${problems.join("；")}`);
       const now = this.now();
@@ -198,7 +199,7 @@ export class SopService {
   async workOf(agentId: string, nodeId?: string): Promise<{ project: ProjectConfig; store: ProjectStore; run: SopRun; node: SopNode } | null> {
     for (const { project, store } of await this.sopProjects()) {
       for (const run of (await store.listSopRuns()).filter(isOpen)) {
-        const node = nodeId ? run.sop.snapshot.nodes.find((n) => n.id === nodeId && engine.runningNodeOf(run, agentId)?.id === n.id) : engine.runningNodeOf(run, agentId);
+        const node = nodeId ? engine.reportableNodeOf(run, agentId, nodeId) : engine.runningNodeOf(run, agentId);
         if (node) return { project, store, run, node };
       }
     }
@@ -392,7 +393,7 @@ export class SopService {
             break;
           case "await_human": {
             const waiting = run.sop.snapshot.nodes.filter((n) => run.nodes[n.id]?.status === "awaiting_approval").length;
-            if (run.startedBy) await this.port.send(run.startedBy, prompts.sopAwaitHumanPrompt(run, nodeOf(effect.nodeId), waiting <= 1));
+            if (run.startedBy) await this.port.send(run.startedBy, prompts.sopAwaitHumanPrompt(run, nodeOf(effect.nodeId), waiting <= 1, effect.updated));
             break;
           }
           case "needs_human": {
@@ -462,6 +463,16 @@ const PHRASES: Record<Reply["kind"], string> = {
   abort: "「中止运行」，然后「确定」",
   abort_confirm: "「确定」",
 };
+
+/** Parameters may be keyed by id or by label (an AI often uses the label it was shown); unknown keys are kept. */
+export function normalizeParams(sop: SopFile, params: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(params)) {
+    const p = sop.params.find((x) => x.id === key) ?? sop.params.find((x) => matchesName(key, x.label));
+    out[p?.id ?? key] = value;
+  }
+  return out;
+}
 
 function toEvent(e: SopEvent): NewEvent {
   return { at: e.at, runId: e.runId, level: e.level, type: e.type, message: e.message, ...(e.nodeId ? { stageId: e.nodeId } : {}) };

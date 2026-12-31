@@ -4,6 +4,13 @@ import type { Attention, SopQuestion, SopRun } from "../shared/sop-run";
 // Messages the plugin sends into sessions for SOP runs (tech-sop-evaluation 4.2). The task text comes from the SOP
 // file; the frame around it is ours and says the SOP cannot change the reporting rules.
 
+/**
+ * Every message the plugin sends starts with one of these. Paseo shows them as user messages in the session's
+ * timeline, so reply checks skip them: only what the person typed counts.
+ */
+export const PLUGIN_MESSAGE_PREFIXES = ["【SOP 任务】", "【SOP 提醒】", "【等你确认】", "【需要你介入】", "【运行完成】", "【提问 ", "【回答 "] as const;
+export const isPluginMessage = (text: string) => PLUGIN_MESSAGE_PREFIXES.some((p) => text.trimStart().startsWith(p));
+
 const nodeIndex = (run: SopRun, nodeId: string) => run.sop.snapshot.nodes.findIndex((n) => n.id === nodeId) + 1;
 const nameOf = (run: SopRun, nodeId: string) => run.sop.snapshot.nodes.find((n) => n.id === nodeId)?.name ?? nodeId;
 
@@ -55,9 +62,10 @@ export function sopNudgePrompt(run: SopRun, node: SopNode): string {
   return `【SOP 提醒】运行 ${run.id} 的节点「${node.name}」还没有汇报。做完了请调用 workflow_report（nodeId: "${node.id}"）；做不下去请调用 workflow_block 说明原因。再次结束回合仍不汇报，会转给用户处理。`;
 }
 
-export function sopAwaitHumanPrompt(run: SopRun, node: SopNode, single: boolean): string {
-  const reject = node.rejectTo.length ? `；要返工就回复「打回${single ? "" : ` ${node.name}`} 到 <${node.rejectTo.map((id) => nameOf(run, id)).join(" / ")}>：意见」` : "";
-  return `【等你确认】运行 ${run.id}「${run.title}」的「${node.name}」${node.workspace ? "已完成" : "到了"}，需要你确认。没问题请回复「通过${single ? "" : ` ${node.name}`}」${reject}。也可以在 Team Workflow 的「待我处理」里操作。`;
+export function sopAwaitHumanPrompt(run: SopRun, node: SopNode, single: boolean, updated = false): string {
+  const reject = node.rejectTo.length ? `；要返工就回复「打回 ${node.name} 到 <${node.rejectTo.map((id) => nameOf(run, id)).join(" / ")}>：意见」` : "";
+  const what = updated ? "更新了交付（替换了之前的版本），请重新查看" : node.workspace ? "已完成" : "到了";
+  return `【等你确认】运行 ${run.id}「${run.title}」的「${node.name}」${what}，需要你确认。没问题请回复「通过${single ? "" : ` ${node.name}`}」${reject}。插件只认这些原话；AI 请原样转告用户，不要自创说法。也可以在 Team Workflow 的「待我处理」里操作。`;
 }
 
 export function sopNeedsHumanPrompt(run: SopRun, item: Attention): string {
@@ -77,5 +85,6 @@ export function sopQuestionPrompt(run: SopRun, q: SopQuestion): string {
 }
 
 export function sopAnswerPrompt(run: SopRun, q: SopQuestion): string {
-  return `【回答 ${q.id}】你在「${nameOf(run, q.nodeId)}」里问的「${q.text}」，用户回答：${q.answer}\n请据此继续当前节点。`;
+  const waiting = run.nodes[q.nodeId]?.status === "awaiting_approval";
+  return `【回答 ${q.id}】你在「${nameOf(run, q.nodeId)}」里问的「${q.text}」，用户回答：${q.answer}\n${waiting ? `这个节点已交付、在等用户确认。如果回答需要改产出，改完后再调用 workflow_report（nodeId: "${q.nodeId}"）重新交付，用户会收到"已更新"的提醒。` : "请据此继续当前节点。"}`;
 }

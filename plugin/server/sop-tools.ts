@@ -51,7 +51,7 @@ export function createSopTools(service: SopService, listSessions: () => Promise<
   const report = defineAgentTool({
     name: "workflow_report",
     title: "汇报节点",
-    description: "做完派给你的 SOP 节点后汇报。status=done：列出产出文件（相对本工作区目录）并逐项回答检查清单；status=rework：需要上游返工，写明原因，可用 reworkTo 指定打回的节点（不写则按未关闭的 P0/P1 bug 所属节点）。不合格时会返回原因，补完再报。",
+    description: "做完派给你的 SOP 节点后汇报；节点已交付、在等用户确认时，如果改了产出，可以再调用一次重新交付。status=done：列出产出文件（相对本工作区目录）并逐项回答检查清单；status=rework：需要上游返工，写明原因，可用 reworkTo 指定打回的节点（不写则按未关闭的 P0/P1 bug 所属节点）。不合格时会返回原因，补完再报。",
     input: z.object({
       nodeId: z.string().describe("节点 id，见任务消息"),
       status: z.enum(["done", "rework"]).default("done"),
@@ -138,7 +138,8 @@ export function createSopTools(service: SopService, listSessions: () => Promise<
           const inDir = sessions.filter((s) => s.cwd && (s.cwd === dir || s.cwd.startsWith(`${dir}${path.sep}`)));
           return `- ${n.name}（${n.id}，${n.workspace.path}/）：${inDir.map((s) => `${s.title} [${s.agentId}]`).join("、") || "没有会话，需要先在这个目录新建"}`;
         });
-        return TEXT(lines.join("\n"));
+        const params = sop.params.map((p) => `- ${p.id}：${p.label}${p.required ? "（必填）" : ""}`);
+        return TEXT([...lines, "", "sop_start 的 params（键名 → 含义）：", ...(params.length ? params : ["- 这个流程没有参数"])].join("\n"));
       } catch (error) {
         return err(error);
       }
@@ -148,10 +149,10 @@ export function createSopTools(service: SopService, listSessions: () => Promise<
   const start = defineAgentTool({
     name: "sop_start",
     title: "启动运行",
-    description: "用户回复「确认」或「开始」后，启动本工程流程的一次运行。assignments 为每个 AI 节点指定它工作区里的会话 agentId（用 sop_list_sessions 查）；人工节点不用写。未经用户确认会被拒绝。",
+    description: "用户回复「确认」或「开始」后，启动本工程流程的一次运行。只能请用户回复这些原话：「确认 / 开始」「通过」或「通过 <节点名>」「打回 <节点名> 到 <节点名>：意见」「重试」「交给 <会话名>」「标记完成：<说明>」「跳过」「继续」「中止运行」然后「确定」。不要自创其它说法（例如「现在通过」），插件不认。assignments 为每个 AI 节点指定它工作区里的会话 agentId（用 sop_list_sessions 查）；人工节点不用写。未经用户确认会被拒绝。",
     input: z.object({
       title: z.string().min(1),
-      params: z.record(z.string(), z.string()).default({}),
+      params: z.record(z.string(), z.string()).default({}).describe("流程参数，键名用 sop_list_sessions 列出的 id（如 title、detail）"),
       assignments: z.record(z.string(), z.string()).describe("节点 id → 会话 agentId"),
     }),
     async execute(input, { agent }) {
@@ -159,8 +160,12 @@ export function createSopTools(service: SopService, listSessions: () => Promise<
         const place = await placeOf(agent.cwd);
         await service.requireReply(agent.id, "confirm");
         const sop = await service.loadSop(place.store, place.project);
+        const titles = new Map((await listSessions()).map((s) => [s.agentId, s.title]));
         const assignments: Record<string, Executor> = {};
-        for (const n of sop.nodes) assignments[n.id] = n.workspace ? { type: "session", agentId: input.assignments[n.id] ?? "" } : { type: "human" };
+        for (const n of sop.nodes) {
+          const id = input.assignments[n.id] ?? "";
+          assignments[n.id] = n.workspace ? { type: "session", agentId: id, ...(titles.get(id) ? { title: titles.get(id) } : {}) } : { type: "human" };
+        }
         const missing = sop.nodes.filter((n) => n.workspace && !input.assignments[n.id]).map((n) => n.name);
         if (missing.length) return FAIL(`还没有指派：${missing.join("、")}。每个节点都要有执行会话才能启动`);
         const run = await service.startRun(place.project.id, { title: input.title, params: input.params, assignments, startedBy: agent.id });
@@ -174,7 +179,7 @@ export function createSopTools(service: SopService, listSessions: () => Promise<
   const decide = defineAgentTool({
     name: "sop_decide",
     title: "确认或打回节点",
-    description: "用户回复「通过 <节点名>」或「打回 <节点名> 到 <节点名>：意见」后调用（只有一个节点在等时可以不写节点名）。插件核对用户原话，对不上会拒绝。",
+    description: "用户回复「通过 <节点名>」或「打回 <节点名> 到 <节点名>：意见」后调用（只有一个节点在等时可以不写节点名）。插件核对用户原话，对不上会拒绝。只能请用户回复这些原话：「确认 / 开始」「通过」或「通过 <节点名>」「打回 <节点名> 到 <节点名>：意见」「重试」「交给 <会话名>」「标记完成：<说明>」「跳过」「继续」「中止运行」然后「确定」。不要自创其它说法（例如「现在通过」），插件不认。",
     input: z.object({ runId: z.string(), nodeId: z.string(), decision: z.enum(["approve", "reject"]), to: z.string().optional(), feedback: z.string().optional() }),
     async execute(input, { agent }) {
       try {
@@ -190,7 +195,7 @@ export function createSopTools(service: SopService, listSessions: () => Promise<
   const intervene = defineAgentTool({
     name: "sop_intervene",
     title: "处理需人工介入",
-    description: "用户回复「重试」「交给 <会话名>」「标记完成：<说明>」「跳过」「继续」，或先「中止运行」再「确定」后调用。交给别的会话时 toAgentId 用 sop_list_sessions 查。插件核对用户原话。",
+    description: "用户回复「重试」「交给 <会话名>」「标记完成：<说明>」「跳过」「继续」，或先「中止运行」再「确定」后调用。交给别的会话时 toAgentId 用 sop_list_sessions 查。插件核对用户原话。只能请用户回复这些原话：「确认 / 开始」「通过」或「通过 <节点名>」「打回 <节点名> 到 <节点名>：意见」「重试」「交给 <会话名>」「标记完成：<说明>」「跳过」「继续」「中止运行」然后「确定」。不要自创其它说法（例如「现在通过」），插件不认。",
     input: z.object({
       runId: z.string(),
       action: z.enum(["retry", "reassign", "complete", "skip", "continue", "abort"]),

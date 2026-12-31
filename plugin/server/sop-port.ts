@@ -1,5 +1,6 @@
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import type { SessionInfo, SopPort } from "./sop-service";
+import { isPluginMessage } from "./sop-prompts";
 
 type PaseoApi = PluginHandlerContext["paseo"];
 
@@ -35,7 +36,7 @@ export function paseoSopPort(current: () => PaseoApi | null): SopPort & { listSe
       const page = await api().agents.ref(agentId).timeline.refetch({ direction: "tail", limit: 40 });
       const texts: string[] = [];
       for (const entry of (page as { entries?: { item?: { type?: string; text?: string } }[] }).entries ?? []) {
-        if (entry.item?.type === "user_message" && typeof entry.item.text === "string") texts.push(entry.item.text);
+        if (entry.item?.type === "user_message" && typeof entry.item.text === "string" && !isPluginMessage(entry.item.text)) texts.push(entry.item.text);
       }
       return texts.slice(-limit);
     },

@@ -359,3 +359,16 @@ describe("session signals", () => {
     expect(() => answerQuestion(answered.run, "Q-001", "再答", now())).toThrow(/已经回答过了/);
   });
 });
+
+describe("re-delivering while the user has not approved yet", () => {
+  it("replaces the delivery and asks the user to look again", () => {
+    let run = create().run;
+    run = finish(run, "prd");
+    expect(statuses(run).prd).toBe("awaiting_approval");
+    const again = reportNode(run, { ...done(run, "prd"), summary: "按 Q-001 补齐" }, everything, now());
+    expect(again.run.nodes.prd).toMatchObject({ status: "awaiting_approval", summary: "按 Q-001 补齐" });
+    expect(again.effects).toEqual([{ kind: "await_human", nodeId: "prd", updated: true }]);
+    expect(() => reportNode(run, { ...done(run, "prd"), agentId: "be-1" }, everything, now())).toThrow(/不是派给这个会话的/);
+    expect(() => reportNode(run, { ...done(run, "prd"), status: "rework", reworkTo: ["prd"] }, everything, now())).toThrow(/不在进行中/);
+  });
+});

@@ -12,8 +12,8 @@ export type SopEffect =
   | { kind: "node_ready"; nodeId: string }
   /** Send the node task to its executing session. */
   | { kind: "dispatch"; nodeId: string; agentId: string; feedback?: string }
-  /** Tell the user a node waits for them (human node, or approval after an AI node). */
-  | { kind: "await_human"; nodeId: string }
+  /** Tell the user a node waits for them (human node, or approval after an AI node); `updated` = delivery replaced. */
+  | { kind: "await_human"; nodeId: string; updated?: boolean }
   /** Post the "需要你介入" card (F-CHAT-13). */
   | { kind: "needs_human"; nodeId?: string; reason: string }
   | { kind: "completed" }
@@ -57,7 +57,7 @@ export interface CreateSopRunInput {
 /** Problems that stop a run from starting: missing parameters or executors. Empty = can start. */
 export function startProblems(sop: SopFile, params: Record<string, string>, assignments: Record<string, Executor>): string[] {
   const problems: string[] = [];
-  for (const p of sop.params) if (p.required && !params[p.id]?.trim()) problems.push(`缺少参数「${p.label}」`);
+  for (const p of sop.params) if (p.required && !params[p.id]?.trim()) problems.push(`缺少参数「${p.label}」（键名 ${p.id}）`);
   for (const n of sop.nodes) {
     const a = assignments[n.id];
     if (n.workspace) {
@@ -204,7 +204,8 @@ export function reportProblems(run: SopRun, report: NodeReport, ctx: ReportConte
   const node = run.sop.snapshot.nodes.find((n) => n.id === report.nodeId);
   if (!node) return [`节点「${report.nodeId}」不在这次运行里`];
   const state = run.nodes[node.id];
-  if (state?.status !== "running") return [`节点「${node.name}」现在不在进行中（${state?.status}），不能汇报`];
+  const resubmit = state?.status === "awaiting_approval" && Boolean(node.workspace) && report.status === "done";
+  if (state?.status !== "running" && !resubmit) return [`节点「${node.name}」现在不在进行中（${state?.status}），不能汇报`];
   if (lockedNodes(run).has(node.id)) return [`节点「${node.name}」在等用户介入，先按用户的决定处理`];
   const executor = run.assignments[node.id];
   if (executor?.type !== "session" || executor.agentId !== report.agentId) return [`节点「${node.name}」不是派给这个会话的`];
@@ -249,6 +250,14 @@ export function reportNode(run: SopRun, report: NodeReport, ctx: ReportContext, 
     return sendBack(withLoop, node, targets, report.reason || report.summary, now, `「${node.name}」打回`);
   }
   const fields: Partial<SopNodeState> = { summary: report.summary, artifacts: report.artifacts, checklist: report.checklist, feedback: undefined };
+  if (run.nodes[node.id]?.status === "awaiting_approval") {
+    const next = setNode(run, node.id, fields);
+    return {
+      run: touch(next, now),
+      effects: [{ kind: "await_human", nodeId: node.id, updated: true }],
+      events: [ev(next, now, "info", "node.resubmitted", `「${node.name}」更新了交付，等你重新确认：${report.summary}`, node.id)],
+    };
+  }
   if (node.approval === "human") {
     const next = setNode(run, node.id, { ...fields, status: "awaiting_approval" });
     return {
@@ -441,6 +450,18 @@ export function applyRuntimeChange(run: SopRun, next: SopFile, now: string): Sop
 // ---------------------------------------------------------------------------
 // Session signals: turn ended, blocked, questions (F-CHAT-13, review-closure-2 Y3, Z3)
 // ---------------------------------------------------------------------------
+
+/**
+ * A node this session may report on: the one it is running, or — after answering a question — one it delivered that
+ * still waits for the user's approval (the delivery is replaced and the user asked to look again).
+ */
+export function reportableNodeOf(run: SopRun, agentId: string, nodeId: string): SopNode | null {
+  const n = run.sop.snapshot.nodes.find((x) => x.id === nodeId);
+  const a = n ? run.assignments[n.id] : undefined;
+  if (!n || a?.type !== "session" || a.agentId !== agentId) return null;
+  const st = run.nodes[n.id]?.status;
+  return st === "running" || (st === "awaiting_approval" && n.workspace) ? n : null;
+}
 
 /** The running node a session is working on in this run, if any. */
 export function runningNodeOf(run: SopRun, agentId: string): SopNode | null {

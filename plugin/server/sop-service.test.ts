@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Executor, SopRun } from "../shared/sop-run";
 import { SopService, type SessionInfo, type SopPort } from "./sop-service";
+import { isPluginMessage } from "./sop-prompts";
 import { ProjectStore, RegistryStore } from "./store";
 
 const BUILTIN = path.join(__dirname, "..", "sops", "software-multiplatform.sop.yaml");
@@ -223,6 +224,19 @@ describe("SopService", () => {
     expect(after.status).toBe("needs_human");
     expect(after.attention[0]!.reason).toMatch(/执行会话已不在/);
     expect(port.lastTo("root")).toMatch(/【需要你介入】/);
+  });
+
+  it("accepts parameters keyed by their label (what the AI was shown)", async () => {
+    const run = await service.startRun(PID, { title: "登录", params: { 需求标题: "登录", 需求说明: "验证码登录" }, assignments: ASSIGN, startedBy: "root" });
+    expect(run.params).toEqual({ title: "登录", detail: "验证码登录" });
+    await expect(service.startRun(PID, { title: "x", params: { title: "x" }, assignments: ASSIGN })).rejects.toThrow(/缺少参数「需求说明」（键名 detail）/);
+  });
+
+  it("recognises every message the plugin sends, so reply checks can skip them", async () => {
+    await start();
+    expect(port.sent.length).toBeGreaterThan(0);
+    for (const m of port.sent) expect(isPluginMessage(m.text), m.text.slice(0, 20)).toBe(true);
+    expect(isPluginMessage("通过")).toBe(false);
   });
 
   it("describes progress for workflow_get_context", async () => {
