@@ -294,5 +294,7 @@ export const SopBindingSchema = z.object({
   basedOn: z.object({ id: z.string(), version: z.string(), hash: z.string() }).optional(),
   /** node id → its directory (relative to the project root) and Paseo workspace. */
   workspaces: z.record(z.string(), z.object({ dir: z.string(), workspaceId: z.string().nullable().default(null) })).default({}),
+  /** The Paseo project every workspace of this project belongs to. */
+  paseoProjectId: z.string().optional(),
 });
 export type SopBinding = z.infer<typeof SopBindingSchema>;

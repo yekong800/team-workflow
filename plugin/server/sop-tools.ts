@@ -5,6 +5,7 @@ import { ReportedBugSchema, SeveritySchema, BugStatusSchema } from "../shared/mo
 import type { Executor } from "../shared/sop-run";
 import type { SessionListing } from "./sop-port";
 import type { SopService } from "./sop-service";
+import type { ScopeJudge } from "./sop-judge";
 
 // Tools for sessions inside SOP projects (PRD 4.10, CR-004 ①b). Every session under the project directory gets them
 // (A1). Node work (report / bugs / ask / block) is checked against the run state; the user's decisions (start /
@@ -20,6 +21,7 @@ export const SOP_TOOL_NAMES = [
   "workflow_report_bugs",
   "workflow_ask",
   "workflow_block",
+  "workflow_check_scope",
   "sop_list_sessions",
   "sop_start",
   "sop_decide",
@@ -27,7 +29,7 @@ export const SOP_TOOL_NAMES = [
   "sop_answer",
 ] as const;
 
-export function createSopTools(service: SopService, listSessions: () => Promise<SessionListing[]>): AgentToolDefinition[] {
+export function createSopTools(service: SopService, listSessions: () => Promise<SessionListing[]>, judge?: ScopeJudge): AgentToolDefinition[] {
   const placeOf = async (cwd: string) => {
     const place = await service.placeOf(cwd);
     if (!place) throw new Error("当前会话不在绑定了流程的工程里");
@@ -118,6 +120,32 @@ export function createSopTools(service: SopService, listSessions: () => Promise<
         return TEXT("已转给用户处理。用户决定前不要继续这个节点。");
       } catch (error) {
         return err(error);
+      }
+    },
+  });
+
+  const checkScope = defineAgentTool({
+    name: "workflow_check_scope",
+    title: "判断要求是否属于本工作区",
+    description: "处理每个新的用户要求前调用，判断它是否属于你所在的工作区。属于其它工作区时不要动手，按返回的话告诉用户到哪里去做；拿不准时照常做并说明。插件派来的【SOP 任务】不需要判断。",
+    input: z.object({ request: z.string().min(1).describe("用户要求的原文") }),
+    async execute(input, { agent }) {
+      try {
+        const place = await placeOf(agent.cwd);
+        if (!place.node) return TEXT("你在工程根目录（总控），不做范围判定，照常处理；但总控不改节点目录里的文件。", { verdict: "in" });
+        if (!judge) return TEXT("范围判定暂不可用，照常做，并在回复里说明「这次没能判断范围」。", { verdict: "unsure" });
+        const sop = await service.loadSop(place.store, place.project);
+        const dirs = Object.fromEntries(Object.entries(place.project.sop?.workspaces ?? {}).map(([k, v]) => [k, v.dir]));
+        const v = await judge.judge({ projectId: place.project.id, projectName: place.project.name, sop, dirs, nodeId: place.node.id, request: input.request });
+        if (v.verdict === "out") {
+          const target = sop.nodes.find((n) => n.id === v.targetNode)!;
+          const dir = dirs[target.id] ?? target.workspace!.path;
+          return TEXT(`不属于本工作区。不要动手，回复用户：这件事属于「${target.workspace!.title}」工作区（${dir}/），请到那里的会话里输入。（理由：${v.reason}）用户明确说「就在这里做」时可以照做。`, v);
+        }
+        if (v.verdict === "in") return TEXT(`属于本工作区，照常做。（${v.reason}）`, v);
+        return TEXT(`${v.failed ? v.reason : `拿不准（${v.reason}）`}。照常做，并在回复里说明「这次没能判断范围」。`, v);
+      } catch (error) {
+        return TEXT(`这次没能判断范围（${error instanceof Error ? error.message : String(error)}）。照常做，并在回复里说明。`, { verdict: "unsure" });
       }
     },
   });
@@ -247,5 +275,5 @@ export function createSopTools(service: SopService, listSessions: () => Promise<
     },
   });
 
-  return [getContext, report, reportBugs, ask, block, listSessionsTool, start, decide, intervene, answer];
+  return [getContext, report, reportBugs, ask, block, checkScope, listSessionsTool, start, decide, intervene, answer];
 }

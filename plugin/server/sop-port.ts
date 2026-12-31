@@ -52,3 +52,55 @@ export function paseoSopPort(current: () => PaseoApi | null): SopPort & { listSe
     },
   };
 }
+
+/** WorkspacePort on the current Paseo connection (CR-004 ②). */
+export function paseoWorkspacePort(current: () => PaseoApi | null): import("./sop-project").WorkspacePort {
+  const api = () => {
+    const paseo = current();
+    if (!paseo) throw new Error("还没有可用的 Paseo 连接");
+    return paseo;
+  };
+  return {
+    list: async () => {
+      const result = await api().workspaces.list();
+      return result.entries.map((w) => {
+        const e = w as unknown as { id: string; projectId?: string | null; workspaceDirectory?: string; projectRootPath?: string; archivingAt?: string | null };
+        return { workspaceId: e.id, projectId: e.projectId ?? null, dir: e.workspaceDirectory ?? e.projectRootPath ?? "", archived: Boolean(e.archivingAt) };
+      });
+    },
+    create: async (dir, title, projectId) => {
+      const handle = await api().workspaces.create({ title, source: { kind: "directory", path: dir, ...(projectId ? { projectId } : {}) } });
+      return { workspaceId: handle.id, projectId: handle.projectId ?? null };
+    },
+    projectIdFor: async (dir) => {
+      const { realpath } = await import("node:fs/promises");
+      const want = await realpath(dir).catch(() => dir);
+      const { projects } = (await api().projects.list()) as unknown as { projects: { projectId: string; projectRootPath: string }[] };
+      for (const p of projects) if ((await realpath(p.projectRootPath).catch(() => p.projectRootPath)) === want) return p.projectId;
+      return null;
+    },
+  };
+}
+
+/** JudgePort on the current Paseo connection: a Haiku session in plan mode, so it cannot change files. */
+export function paseoJudgePort(current: () => PaseoApi | null, model = "claude/claude-haiku-5-5"): import("./sop-judge").JudgePort {
+  const api = () => {
+    const paseo = current();
+    if (!paseo) throw new Error("还没有可用的 Paseo 连接");
+    return paseo;
+  };
+  return {
+    create: async ({ cwd, title, systemPrompt, labels }) => {
+      const handle = await api().agents.create({ config: { provider: model, modeId: "plan", systemPrompt }, cwd, title, labels });
+      return handle.id;
+    },
+    alive: async (agentId) => {
+      const found = await api().agents.ref(agentId).refresh();
+      return Boolean(found) && !(found!.agent as { archivedAt?: string | null }).archivedAt;
+    },
+    ask: async (agentId, prompt, timeoutMs) => {
+      const result = await api().agents.ref(agentId).run(prompt, { timeoutMs });
+      return result.status === "timeout" ? null : result.lastMessage;
+    },
+  };
+}

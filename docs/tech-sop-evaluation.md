@@ -418,3 +418,17 @@ items:
 - 插件经 `agent.open.before` 注入的工具对 claude 会话生效；会话的 `cwd` 可用来判定它属于哪个节点工作区。
 - `timeline.refetch({ direction: "tail" })` 能读到用户消息；插件 `send` 的消息同样以 user_message 出现，所以回复核对必须排除插件自己的消息（已按前缀排除）。其它 agent 会话发来的消息带 agent-message 包装，不会被当成用户原话。
 - `send(..., { activeTurnBehavior: "steer" })` 派发任务可靠；`reload()` 能停下正在执行的回合（中止时验证）。
+
+### 7.6 新建工程前的实测（2026-12-30，隔离 daemon，Buddy 0.22.1，claude-haiku-5-5）
+
+| 7.3 待实测项 | 结论 | 对实现的影响 |
+| --- | --- | --- |
+| 1 子目录工作区归属 | 不带项目 id 建子目录工作区（`--new-workspace local` / `source: directory`），**每个子目录都成了独立的 Paseo 项目**；带上根项目的 `projectId` 时，子目录工作区挂在根项目下，不新增项目 | 新建工程：先为工程根目录建（或找到）Paseo 项目和根工作区，再以 `source: { kind: "directory", path, projectId }` 建各节点工作区；一致性检查要核对节点工作区的 projectId |
+| 2 会话加载规则文件和技能 | 子目录会话**同时**加载工程根目录和自己目录的 `CLAUDE.md`，并加载自己目录 `.claude/skills/` 里的技能 | 根目录规则段必须写明"只适用于在工程根目录打开的会话（总控）"，节点会话会读到它；范围守卫 skill 放进各节点目录可被加载。Codex 的 `AGENTS.md` 未测 |
+| 3 越界写入的权限请求 | 「每次询问」「自动接受编辑」两种模式写本目录以外：产生权限请求（"Path is outside allowed working directories"），回绝后文件没写、AI 不绕过；**默认的「自动」模式直接写入，没有请求** | F-WS-6 只在前两种模式生效；默认模式下只能靠事前判定（F-WS-11）和回合后的改动检测（F-WS-7）。用户已定不强制权限模式，维持 |
+| 5 判定会话耗时与可见性 | 带固定输出格式（`--output-schema`）的 Haiku 判定每条 5～6.5 秒（含新建会话），3 条判定全部正确；**每次新建的判定会话都出现在会话列表里**（插件接口不能设隐藏） | 每个工程只保留一个长期判定会话，复用它（不逐条新建），工作目录放插件数据目录（不加载工程规则文件），标签 `team-workflow/role=scope-judge` |
+| 4 `agent.create.before` 改系统提示词 | ✅ 2026-12-31 实测生效（移走规则文件后，新会话仍从系统提示词得知本节点的"不做"和只读参考目录） | F-WS-5 按此实现 |
+
+### 7.7 插件工具的权限（2026-12-31 实测）
+
+Claude 默认的「自动」模式下，会话每次调用插件注入的工具（`mcp__paseo__<工具名>`）都会产生权限请求，要人点批准。插件的处理：新建会话时在 `toolPolicy.preapproved` 里预先批准自己的工具；已打开的会话在 `agent.permission.before` 里对自己的工具 `respondToPermission(allow)`。只放行插件自己的工具，Shell、读写文件等仍按用户的模式处理。

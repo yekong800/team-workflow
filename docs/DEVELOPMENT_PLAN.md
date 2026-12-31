@@ -602,7 +602,7 @@ M1 的「创建团队」按钮因此取消：组建团队就是在团队视图�
 | --- | --- | --- |
 | ①a | SOP 数据模型、YAML / JSON 解析与保存、结构校验、可选端、内置「软件开发（多端）」、JSON Schema | ✅ 本次完成 |
 | ①b | 运行引擎：SOP 快照、按依赖派发节点、人工节点、打回（含 AI 节点 `rework`）、排队、汇报校验（`nodeId`、产出存在且在工作区内、检查清单） | 状态机 ✅；存储、调度、会话工具、插件接入 ✅（2026-12-30）；真实会话实测待用户同意（消耗额度） |
-| ② | 新建工程：向导、目录与规则文件（`CLAUDE.md` / `AGENTS.md` 插件维护段）、范围守卫 skill、Paseo 工作区（`workspaces.create`）、越界判定（`workflow_check_scope` + 判定智能体、事后补判、写入拦截、越界记录） | 待做；先在隔离 daemon 实测 `tech-sop-evaluation.md` 7.3 的 6 项 |
+| ② | 新建工程：向导、目录与规则文件（`CLAUDE.md` / `AGENTS.md` 插件维护段）、范围守卫 skill、Paseo 工作区（`workspaces.create`）、越界判定（`workflow_check_scope` + 判定智能体、事后补判、写入拦截、越界记录） | 服务端 ✅（2026-12-31，除事后补判 / 越界记录 F-WS-7）；向导界面随 ④ |
 | ③ | 在 AI 会话里建 / 改 SOP 并按节点执行：`/wf plan`、`/wf join`、`/wf take`，`sop_list` / `sop_propose` / `sop_start` / `sop_take_over`，确认门槛，会话内卡片 | 待做 |
 | ④ | 流程管理（本地）：列表、详情、节点图（只看）、目录结构、导入 / 导出、审阅、停用 / 删除；侧栏改版（去掉系统 / Bug / 运行监控，Bug 与运行监控并入「运行」） | 待做 |
 | ⑤ | `market-server`（本仓库，Node + Hono，local / OSS 存储，管理员令牌发布 / 下架）+ 设置「市场服务器」与部署指引 | 待做 |
@@ -688,3 +688,25 @@ M1 的「创建团队」按钮因此取消：组建团队就是在团队视图�
 4. 事件里执行者显示为会话 id：`sop_start` 改为记录会话名。
 
 仍待验证（随 ② / ③ 做）：技术评估 7.3 的子目录工作区归属、会话是否加载子目录 `CLAUDE.md` / skill、越界写入是否产生权限请求、`agent.create.before` 改系统提示词、判定会话耗时、时间线卡片按钮。测试：259 个通过。
+
+### 2026-12-31 · ② 新建工程（服务端）
+
+- `shared/sop-project.ts`：`planProject`（工程名与目录校验、可选端、目录覆盖）、`rulesText` / `rulesSection`（根目录段写明"只适用于在工程根目录打开的会话"，节点段写只做 / 不做 / 只读参考 / 先调 `workflow_check_scope`）、`mergeRules`（只替换插件维护段，保留用户内容）、`scopeGuardSkill`、`nodeForPath`。
+- `server/sop-project.ts`：`createSopProject`（逐步记录结果，失败不中断后续步骤：目录、规则文件、范围守卫与岗位技能、Paseo 工作区、流程副本与工程配置、登记、git init）、`checkSopProject` / `repairSopProject`（目录、规则段、技能、工作区是否在本工程的 Paseo 项目下）。Paseo 工作区先建根目录工作区拿到项目 id，再以该 id 建各节点工作区。
+- `server/sop-guard.ts`：写入拦截判断（节点只能写本目录；总控不能写节点目录），路径先取真实路径再比较（/tmp ↔ /private/tmp）。
+- `server/sop-judge.ts`：范围判定。每个工程一个长期判定会话（插件数据目录 `scope-judge/`、plan 模式、Haiku、标签 `team-workflow/role=scope-judge`），同一要求缓存，20 秒超时 / 出错 / 看不懂 → 拿不准，每天每工程 200 次上限，连续失败计数。
+- `server/sop-port.ts`：`paseoWorkspacePort`、`paseoJudgePort`。`shared/sop-rpc.ts`：`sop.builtins` / `sop.project.plan` / `sop.project.create` / `sop.project.check` / `sop.project.repair`（修复后把工作区 id 和 Paseo 项目 id 写回绑定）。
+- `index.server.ts`：新工具 `workflow_check_scope`；`agent.create.before` 给工程内新会话追加节点规则到系统提示词并预先批准插件工具；`agent.permission.before` 自动批准插件自己的工具（工程内会话、团队成员），并对越界写入代为拒绝。
+- 测试：新增 21 个（工程规划与创建、规则合并、一致性检查与修复、写入拦截、真实路径、判定），全部 281 个通过；typecheck、DOM 审计、服务端打包通过。
+
+隔离 daemon 实测（`/tmp/tw-new/demo-shop`）：
+| 项 | 结果 |
+| --- | --- |
+| 新建工程 RPC | ✅ 目录、规则文件、技能、流程副本、配置、git 全部生成；首次因 RPC 处理函数没拿 Paseo 连接而没建工作区 → 已修（RPC 也取 `ctx.paseo`） |
+| 一致性检查 / 修复 | ✅ 准确报出缺少的 7 个工作区；修复后 7 个工作区都在同一个 Paseo 项目下，绑定里写回 id |
+| 系统提示词（7.3 第 5 项） | ✅ 移走规则文件后新会话仍知道"不做"和只读参考目录，并说明来自系统提示词 |
+| 事前越界判定 | ✅ 后台会话收到"整理需求写进 PRD"→ 判定会话判为属于需求工作区 → 不动手，告诉用户到 requirements/ 去做；判定会话建在插件数据目录、复用 |
+| 插件工具的权限 | ❌→✅ 默认「自动」模式下每次调用插件工具都要人点批准（①b 测试用 Bypass 没暴露）。已修：新会话预先批准，已打开的会话由插件自动放行；Shell 等其它权限仍留给用户 |
+| 越界写入拦截 | ✅ 「每次询问」模式写 requirements/ 被插件直接回绝，文件未写；回绝原因起初因 /tmp 与 /private/tmp 不一致而写错 → 已修 |
+
+待做：F-WS-7 回合后改动检测与事后补判、越界记录；新建工程向导界面（④）。
